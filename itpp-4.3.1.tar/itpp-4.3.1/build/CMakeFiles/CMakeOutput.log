@@ -1,0 +1,27 @@
+Determining if the function std::isfinite exists passed with the following output:
+Change Dir: 'D:/2025/SIG/itpp-4.3.1.tar/itpp-4.3.1/build/CMakeFiles/CMakeTmp'
+
+Run Build Command(s): C:/msys64/ucrt64/bin/ninja.exe -v cmTC_c60b3
+[1/2] C:\msys64\ucrt64\bin\c++.exe   -fopenmp  -DCHECK_FUNCTION_EXISTS=std::isfinite -o CMakeFiles/cmTC_c60b3.dir/CheckFunctionExists.cpp.obj -c D:/2025/SIG/itpp-4.3.1.tar/itpp-4.3.1/cmake/Modules/CheckFunctionExists.cpp
+[2/2] C:\Windows\system32\cmd.exe /C "cd . && C:\msys64\ucrt64\bin\c++.exe -fopenmp  -DCHECK_FUNCTION_EXISTS=std::isfinite  CMakeFiles/cmTC_c60b3.dir/CheckFunctionExists.cpp.obj -o cmTC_c60b3.exe -Wl,--out-implib,libcmTC_c60b3.dll.a -Wl,--major-image-version,0,--minor-image-version,0  -lm  -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32 && cd ."
+
+
+
+Determining if the function std::isinf exists passed with the following output:
+Change Dir: 'D:/2025/SIG/itpp-4.3.1.tar/itpp-4.3.1/build/CMakeFiles/CMakeTmp'
+
+Run Build Command(s): C:/msys64/ucrt64/bin/ninja.exe -v cmTC_eaed6
+[1/2] C:\msys64\ucrt64\bin\c++.exe   -fopenmp  -DCHECK_FUNCTION_EXISTS=std::isinf -o CMakeFiles/cmTC_eaed6.dir/CheckFunctionExists.cpp.obj -c D:/2025/SIG/itpp-4.3.1.tar/itpp-4.3.1/cmake/Modules/CheckFunctionExists.cpp
+[2/2] C:\Windows\system32\cmd.exe /C "cd . && C:\msys64\ucrt64\bin\c++.exe -fopenmp  -DCHECK_FUNCTION_EXISTS=std::isinf  CMakeFiles/cmTC_eaed6.dir/CheckFunctionExists.cpp.obj -o cmTC_eaed6.exe -Wl,--out-implib,libcmTC_eaed6.dll.a -Wl,--major-image-version,0,--minor-image-version,0  -lm  -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32 && cd ."
+
+
+
+Determining if the function std::isnan exists passed with the following output:
+Change Dir: 'D:/2025/SIG/itpp-4.3.1.tar/itpp-4.3.1/build/CMakeFiles/CMakeTmp'
+
+Run Build Command(s): C:/msys64/ucrt64/bin/ninja.exe -v cmTC_8a9af
+[1/2] C:\msys64\ucrt64\bin\c++.exe   -fopenmp  -DCHECK_FUNCTION_EXISTS=std::isnan -o CMakeFiles/cmTC_8a9af.dir/CheckFunctionExists.cpp.obj -c D:/2025/SIG/itpp-4.3.1.tar/itpp-4.3.1/cmake/Modules/CheckFunctionExists.cpp
+[2/2] C:\Windows\system32\cmd.exe /C "cd . && C:\msys64\ucrt64\bin\c++.exe -fopenmp  -DCHECK_FUNCTION_EXISTS=std::isnan  CMakeFiles/cmTC_8a9af.dir/CheckFunctionExists.cpp.obj -o cmTC_8a9af.exe -Wl,--out-implib,libcmTC_8a9af.dll.a -Wl,--major-image-version,0,--minor-image-version,0  -lm  -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32 && cd ."
+
+
+
