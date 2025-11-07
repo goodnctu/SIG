@@ -9,7 +9,7 @@
 #define _SIG_FX_H_
 
 #include "sig_com.h"
-#include <itpp/itfixed.h>
+#include "itpp/itpp/itfixed.h"
 #include <math.h>
 
 namespace SIG{

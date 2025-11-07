@@ -9,7 +9,7 @@
 #define _SIG_OPER_H_
 
 #include "sig_elm.h"
-#include "itpp/base/vec.h"
+#include "itpp/itpp/base/vec.h"
 
 namespace SIG{
 
