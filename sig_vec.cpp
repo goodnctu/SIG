@@ -171,7 +171,7 @@ void sig_base<T>::set_par(par_t p)
     _fx.set(_ctrl.fx);
 
     size_t vol = _ctrl.dim.c * _ctrl.dim.l * _ctrl.dim.r;
-    alloc(_op, vol);
+    _alloc(_op, vol);
 
 #if 0
     std::cout << "CTRL Name.node = " << _ctrl.name.node << std::endl;
@@ -209,7 +209,7 @@ void sig_base<T>::apply_par()
 }
 
 template<class T>
-void sig_base<T>::clear_WBUF()
+void sig_base<T>::clear_WBuf()
 {
     if (_file.empty() == false)
         for (size_t k = 0; k < _file.size(); k++)

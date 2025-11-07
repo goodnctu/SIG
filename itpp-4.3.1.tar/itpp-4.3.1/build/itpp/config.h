@@ -22,7 +22,7 @@
 #define HAVE_ATANH 1
 
 /* Define if you have a BLAS library. */
-/* #undef HAVE_BLAS */
+#define HAVE_BLAS
 
 /* Define if you have ACML library for Windows (TODO: remove this) */
 /* #undef HAVE_ACML */
@@ -65,7 +65,7 @@
 #define HAVE_DECL_SIGNGAM 1
 
 /* Define to 1 if you have the <dlfcn.h> header file. */
-/* #undef HAVE_DLFCN_H */
+#define HAVE_DLFCN_H 1
 
 /* Define to 1 if you have the `erf' function. */
 #define HAVE_ERF 1
@@ -92,10 +92,10 @@
 /* #undef HAVE_FINITE */
 
 /* Define to 1 if you have the `fpclass' function. */
-#define HAVE_FPCLASS 1
+/* #undef HAVE_FPCLASS */
 
 /* Define to 1 if you have the <ieeefp.h> header file. */
-#define HAVE_IEEEFP_H 1
+/* #undef HAVE_IEEEFP_H */
 
 /* Define to 1 if you have the <inttypes.h> header file. */
 #define HAVE_INTTYPES_H 1
@@ -104,13 +104,13 @@
 /* #undef HAVE_ISFINITE */
 
 /* Define to 1 if you have the `isinf' function. */
-/* #undef HAVE_ISINF */
+#define HAVE_ISINF 1
 
 /* Define to 1 if you have the `isnan' function. */
 #define HAVE_ISNAN 1
 
 /* Define if you have LAPACK library. */
-/* #undef HAVE_LAPACK */
+#define HAVE_LAPACK
 
 /* Define to 1 if you have the `lgamma' function. */
 #define HAVE_LGAMMA 1

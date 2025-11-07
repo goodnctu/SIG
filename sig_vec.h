@@ -11,6 +11,7 @@
 #include "sig_oper.h"
 #include <assert.h>     // TODO be del
 #include <algorithm>    // TODO be del
+#include <vector>
 
 namespace SIG{
 
@@ -39,6 +40,14 @@ template<class S, class A>
 inline void _set(itpp::Vec<S>& v, A x){
     for(int k = 0; k < v.size(); ++k)
         v[k].set(x);
+}
+
+template<class S, class A>
+inline void _set(itpp::Vec<S>& v, std::vector<A>& x){
+    assert(v.size() == static_cast<int>(x.size()));
+    int count = std::min(v.size(), static_cast<int>(x.size()));
+    for(int k = 0; k < count; ++k)
+        v[k].set(x[k]);
 }
 
 template<class S, class A>
@@ -82,7 +91,7 @@ template<class T>
 class sig_base{
     par_t _ctrl;
     sig_fx<T> _fx;
-    sig_file<T> _file;
+    std::vector<sig_file<T>> _file;
     std::vector<sig_op<T>> _op;
 
     void _regular_dump();
@@ -129,7 +138,7 @@ public:
             it_error(p.name.module + ":" + p.name.node + " binding size error");
         }
         this->set_par(p);
-        v.set(this->op())[0]);
+        v.set(this->op()[0]);
         reset();
     }
 
@@ -166,8 +175,9 @@ public:
     void zeros(){ _set(v, 0); }
 
     void set(par_t p){
-        if(p.dim.d != 1)
+        if(p.dim.d != 1){
             it_error(p.name.module + ":" + p.name.node + " binding size error");
+        }
 
         this->set_par(p);
         v.set_size(this->size(), false);
@@ -225,8 +235,9 @@ public:
     }
 
     void set(par_t p){
-        if(p.dim.d != 2)
+        if(p.dim.d != 2){
             it_error(p.name.module + ":" + p.name.node + " binding size error");
+        }
 
         this->set_par(p);
         v.set_size(p.dim.r, p.dim.c, false);
@@ -497,7 +508,7 @@ inline std::ostream& operator<<(std::ostream& os, const sig<T>& s){
 template<class T>
 inline std::ostream& operator<<(std::ostream& os, const sa<T>& s){
     os << "[ " << s.v[0].v;
-    for(int t = 1; k < s.size(); ++t)
+    for(int t = 1; t < s.size(); ++t)
         os << ", " << s.v[t].v;
     os << " ]";
     return os;

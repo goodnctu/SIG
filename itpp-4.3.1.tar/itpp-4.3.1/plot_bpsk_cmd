@@ -1,0 +1,11 @@
+已在 itpp-4.3.1.tar/itpp-4.3.1/plot_bpsk.py 放好繪圖腳本（使用 Matplotlib 的 Agg 後端，讀取 bpsk_results.txt，輸出 bpsk_performance.png，可透過 -i/-o 指定檔名）。
+操作步驟
+先更新結果檔（若尚未生成或想重跑）：
+  cd /Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1  env DYLD_LIBRARY_PATH=itpp-install/lib ./test_itpp_bpsk > bpsk_results.txt
+然後繪圖（順便指定 Matplotlib 可寫入的 config 目錄）：
+  MPLCONFIGDIR=$PWD/mplconfig python3 plot_bpsk.py
+生成的圖檔預設存於 bpsk_performance.png。
+若需要其他輸入或輸出路徑，可用：
+python3 plot_bpsk.py -i custom_results.txt -o custom_plot.png
+完成後直接開啟對應 PNG 檔即可查看曲線。
+DYLD_LIBRARY_PATH="$PWD/itpp-install/lib:$DYLD_LIBRARY_PATH" ./test_itpp_bpsk

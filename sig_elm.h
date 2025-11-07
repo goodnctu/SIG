@@ -65,7 +65,7 @@ public:
             _op->assign(v);
         return *this;
     }
-    template<class A>p
+    template<class A>
     se& operator+=(se<A>& in){
         return operator+=(in.v);
     }

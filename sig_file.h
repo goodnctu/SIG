@@ -37,7 +37,7 @@ class sig_file{
     void _drop();
 
 public:
-    ~sig_file(){}
+    ~sig_file();
 
     void set(std::string file_name){
         if(SIG::use_sig_filter){
@@ -70,9 +70,7 @@ public:
         _file_name = file_name;
     }
 
-    void set(part_t par){
-        _ctrl = par.t_file;
-    }
+    void set(par_t par);
 
     void buf_push(const bool& en){
         _buf_push_en = en;

@@ -9,7 +9,7 @@
 #define _SIG_OPER_H_
 
 #include "sig_elm.h"
-#include "itpp/itpp/base/vec.h"
+#include <itpp/base/vec.h>
 
 namespace SIG{
 
@@ -326,7 +326,7 @@ inline itpp::Vec< itpp::Mat<se<T>> > operator+(itpp::Vec< itpp::Mat<se<T>> >& a,
     return out;
 }
 
-template<class T>
+template<class T, class A>
 inline itpp::Vec< itpp::Mat<se<T>> > operator+(itpp::Vec< itpp::Mat<se<T>> >& a, A b){
     static itpp::Vec< itpp::Mat<se<T>> > out;
     _assign(out, a);
@@ -334,7 +334,7 @@ inline itpp::Vec< itpp::Mat<se<T>> > operator+(itpp::Vec< itpp::Mat<se<T>> >& a,
     return out;
 }
 
-template<class T>
+template<class T, class A>
 inline itpp::Vec< itpp::Mat<se<T>> > operator+(A a, itpp::Vec< itpp::Mat<se<T>> >& b){
     static itpp::Vec< itpp::Mat<se<T>> > out;
     _assign(out, b);
@@ -351,7 +351,7 @@ inline itpp::Vec< itpp::Mat<se<T>> > operator-(itpp::Vec< itpp::Mat<se<T>> >& a,
     return out;
 }
 
-template<class T>
+template<class T, class A>
 inline itpp::Vec< itpp::Mat<se<T>> > operator-(itpp::Vec< itpp::Mat<se<T>> >& a, A b){
     static itpp::Vec< itpp::Mat<se<T>> > out;
     _assign(out, a);
@@ -359,7 +359,7 @@ inline itpp::Vec< itpp::Mat<se<T>> > operator-(itpp::Vec< itpp::Mat<se<T>> >& a,
     return out;
 }
 
-template<class T>
+template<class T, class A>
 inline itpp::Vec< itpp::Mat<se<T>> > operator-(A a, itpp::Vec< itpp::Mat<se<T>> >& b){
     static itpp::Vec< itpp::Mat<se<T>> > out;
     _assign_minus(out, b);
@@ -375,14 +375,14 @@ inline itpp::Vec< itpp::Mat<se<T>> > operator*(itpp::Vec< itpp::Mat<se<T>> >& a,
     _mpy(out, b);
     return out;
 }
-template<class T>
+template<class T, class A>
 inline itpp::Vec< itpp::Mat<se<T>> > operator*(itpp::Vec< itpp::Mat<se<T>> >& a, A b){
     static itpp::Vec< itpp::Mat<se<T>> > out;
     _assign(out, a);
     _mpy(out, (T)b);
     return out;
 }
-template<class T>
+template<class T, class A>
 inline itpp::Vec< itpp::Mat<se<T>> > operator*(A a, itpp::Vec< itpp::Mat<se<T>> >& b){
     static itpp::Vec< itpp::Mat<se<T>> > out;
     _assign(out, b);
@@ -398,14 +398,14 @@ inline itpp::Vec< itpp::Mat<se<T>> > operator/(itpp::Vec< itpp::Mat<se<T>> >& a,
     _div(out, b);
     return out;
 }
-template<class T>
+template<class T, class A>
 inline itpp::Vec< itpp::Mat<se<T>> > operator/(itpp::Vec< itpp::Mat<se<T>> >& a, A b){
     static itpp::Vec< itpp::Mat<se<T>> > out;
     _assign(out, a);
     _div(out, b);
     return out;
 }
-template<class T>
+template<class T, class A>
 inline itpp::Vec< itpp::Mat<se<T>> > operator/(A a, itpp::Vec< itpp::Mat<se<T>> >& b){
     static itpp::Vec< itpp::Mat<se<T>> > out;
     _assign_frac(out, b);

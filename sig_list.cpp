@@ -59,7 +59,7 @@ void sig_list::drop()
 
 std::vector<sig_t*> sig_list::get(sl_iot io)
 {
-    std::vector<sig_t> o;
+    std::vector<sig_t*> o;
     for (auto &v : buf) {
         std::visit([&](auto &&arg) {
             if (arg._io == io)

@@ -1,0 +1,3 @@
+cd /Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1
+/usr/bin/g++ -std=c++17 -O2 test_stl_bpsk.cpp -o test_stl_bpsk
+./test_stl_bpsk

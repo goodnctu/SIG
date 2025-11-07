@@ -8,6 +8,7 @@
 #ifndef _SIG_JSON_H_
 #define _SIG_JSON_H_
 
+#include "sig_com.h"
 #include "nlohmann/json.hpp"
 
 namespace SIG {
@@ -19,9 +20,9 @@ NLOHMANN_JSON_SERIALIZE_ENUM( su_t, {
 });
 
 NLOHMANN_JSON_SERIALIZE_ENUM( msb_t, {
-    {wrap, "wrap"},
+    {Wrap, "wrap"},
     {Sat,  "Sat"},
-    {Syms, "Syms"}
+    {SymS, "Syms"}
 });
 
 NLOHMANN_JSON_SERIALIZE_ENUM( lsb_t, {
@@ -51,7 +52,6 @@ NLOHMANN_JSON_SERIALIZE_ENUM( ff_t, {
 });
 
 struct par_t;
-
 void to_json(nlohmann::json& j, const par_t& p);
 void from_json(const nlohmann::json& j, par_t& p);
 

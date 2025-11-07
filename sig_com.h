@@ -53,6 +53,7 @@ enum lsb_t:uint8_t{
     Trun,
     Rnd_Zero,
     Trun_Zero,
+    Rnd_Inf,
     Biased_Rnd
 };
 
@@ -87,11 +88,11 @@ struct file_t{
     std::string tail_name;
 };
 
-struct part_t{
-    name_t t_name;
-    dim_t t_dim;
-    fx_t t_fx;
-    file_t t_file;
+struct par_t{
+    name_t name;
+    dim_t dim;
+    fx_t fx;
+    file_t file;
 };
 
 inline name_t name_(std::string module, std::string node)
@@ -180,12 +181,12 @@ inline file_t fi_(unsigned char file_format = ff_off, dump_t dump_format = w_def
     return fi;
 }
 
-inline part_t par_()
+inline par_t par_()
 {
-    part_t par;
-    par.t_dim = dim_();
-    par.t_fx = fx_();
-    par.t_file = fi_();
+    par_t par;
+    par.dim = dim_();
+    par.fx = fx_();
+    par.file = fi_();
     return par;
 }
 

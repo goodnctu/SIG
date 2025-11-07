@@ -16,7 +16,7 @@
 
 namespace SIG{
 
-enum sig_j_elem_t{sig_sig_i = 0, sig_sig_b = 1, sig_sig_c = 2, sig_sig_f = 3, sig_sig_ui = 4, sig_sig_ui64 = 5};
+enum sig_j_elem_t{sig_sig_i = 0, sig_sig_b = 1, sig_sig_c = 2, sig_sig_f = 3, sig_sig_ui = 4, sig_sig_ui64 = 5,
 sig_sa_i, sig_sa_b, sig_sa_c, sig_sa_f, sig_sa_ui, sig_sa_ui64,
 sig_sb_i, sig_sb_b, sig_sb_c, sig_sb_f,
 sig_sc_i, sig_sc_b, sig_sc_c, sig_sc_f, sig_none};
@@ -78,7 +78,7 @@ class sig_list{
 public:
     template<typename T>
     void add(sl_iot io, T* in){
-        sig_j_elm_t t = sig_sig_i;
+        sig_j_elem_t t = sig_sig_i;
         if(typeid(T) == typeid(sig_i))
             t = sig_sig_i;
         else if(typeid(T) == typeid(sig_b))
@@ -127,8 +127,9 @@ public:
 
     void reset();
     void reset(sl_iot io);
-    void set(const std::string& key, nlohmann::json& j);
+    bool set(const std::string& key, nlohmann::json& j);
     void drop();
+    std::vector<sig_t*> get(sl_iot io);
     void flush();
     void buf_push(bool en);
 };
@@ -136,10 +137,10 @@ public:
 inline void dump_fxp_cfg(const std::string& name, const fx_t& fx, const file_t& file){
     if(file.t_format != ff_t::ff_off){
         auto get_fxp_cfg = [&](fx_t fx){
-            bool sign_bit = fxp.s == su_t::Signed ? 1 : 0;
-            bool round = fxp.q == lsb_t::Rnd ? 1 : 0;
-            int ov_type = fxp.o == msb_t::Sat ? 0 : fxp.o == msb_t::SymS ? 1 : 2;
-            return " = {1'b"+std::to_string(sign_bit)+", 1'b"+std::to_string(round)+", 2'd"+std::to_string(ov_type)+",8'd"+std::to_string(int(fxp.fb))+",8'd"+std::to_string(int(fxp.tb))+"};";
+            bool sign_bit = fx.s == su_t::Signed ? 1 : 0;
+            bool round = fx.q == lsb_t::Rnd ? 1 : 0;
+            int ov_type = fx.o == msb_t::Sat ? 0 : fx.o == msb_t::SymS ? 1 : 2;
+            return " = {1'b"+std::to_string(sign_bit)+", 1'b"+std::to_string(round)+", 2'd"+std::to_string(ov_type)+",8'd"+std::to_string(int(fx.fb))+",8'd"+std::to_string(int(fx.tb))+"};";
         };
         auto update_node_name = [&](std::string node_name){
             size_t pos = 0;
@@ -149,21 +150,21 @@ inline void dump_fxp_cfg(const std::string& name, const fx_t& fx, const file_t& 
             }
             return node_name;
         };
-        std::string path_global = "output_data/fxp" + update_node_name + ".txt";
+        std::string name_node = update_node_name(name);
+        std::string path_global = std::string("output_data/fxp") + name_node + ".txt";
         std::ofstream fxp_file(path_global, std::ios::app);
-        std::string path_local = "output_data/fxp" + update_node_name + "_local.txt";
+        std::string path_local = std::string("output_data/fxp") + name_node + "_local.txt";
         std::ofstream local_file(path_local, std::ios::app);
-        std::string nmae_node = update_node_name(name.node);
     
-        file_global << "parameter " << name.module+"_"+name_node;
-        file_global << get_fxp(fx) << std::endl;
-        file_global << "parameter " << name.module+"_"+name_node+"_WL" << " = " << std::to_string(int(fx.tb)) << ";" << std::endl;
-        file_global.close();
-        file_global.clear();
+        fxp_file << "parameter " << name_node;
+        fxp_file << get_fxp_cfg(fx) << std::endl;
+        fxp_file << "parameter " << name_node+"_WL" << " = " << std::to_string(int(fx.tb)) << ";" << std::endl;
+        fxp_file.close();
+        fxp_file.clear();
         
-        local_file << "parameter " << name.module+"_"+name_node;
-        local_file << get_fxp(fx) << std::endl;
-        local_file << "parameter " << name.module+"_"+name_node+"_WL" << " = " << std::to_string(int(fx.tb)) << ";" << std::endl;
+        local_file << "parameter " << name_node;
+        local_file << get_fxp_cfg(fx) << std::endl;
+        local_file << "parameter " << name_node+"_WL" << " = " << std::to_string(int(fx.tb)) << ";" << std::endl;
         local_file.close();
         local_file.clear();
 
@@ -181,7 +182,7 @@ T* _bind_sx(T& sx, name_t name, dim_t dim, fx_t fx, file_t file)
     par.dim = dim;
     par.fx = fx;
     par.file = file;
-    dump_fp_cfg(name, fx, file);
+    dump_fxp_cfg(name.module + "_" + name.node, fx, file);
     sx.set(par);
     return &sx;
 }

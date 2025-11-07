@@ -28,23 +28,23 @@ namespace SIG {
     class sig_j_ls {
     public:
         void add(SIG::sig_i& v, const bool& disp_hex = false);
-        void add(SIG::sig_b& v);
-        void add(SIG::sig_c& v);
-        void add(SIG::sig_f& v);
+        void add(SIG::sig_b& v, const bool& disp_hex = false);
+        void add(SIG::sig_c& v, const bool& disp_hex = false);
+        void add(SIG::sig_f& v, const bool& disp_hex = false);
         void add(SIG::sig_ui& v, const bool& disp_hex = false);
         void add(SIG::sig_ui64& v, const bool& disp_hex = false);
 
         void add(SIG::sa_i& v, const bool& disp_hex = false);
-        void add(SIG::sa_b& v);
-        void add(SIG::sa_c& v);
-        void add(SIG::sa_f& v);
+        void add(SIG::sa_b& v, const bool& disp_hex = false);
+        void add(SIG::sa_c& v, const bool& disp_hex = false);
+        void add(SIG::sa_f& v, const bool& disp_hex = false);
         void add(SIG::sa_ui& v, const bool& disp_hex = false);
         void add(SIG::sa_ui64& v, const bool& disp_hex = false);
 
         void add(SIG::sb_i& v, const bool& disp_hex = false);
-        void add(SIG::sb_b& v);
-        void add(SIG::sb_c& v);
-        void add(SIG::sb_f& v);
+        void add(SIG::sb_b& v, const bool& disp_hex = false);
+        void add(SIG::sb_c& v, const bool& disp_hex = false);
+        void add(SIG::sb_f& v, const bool& disp_hex = false);
 
         void add(SIG::sc_i& v, const bool& disp_hex = false){};
         void add(SIG::sc_b& v);
@@ -57,6 +57,7 @@ namespace SIG {
         void add(bool& v, const std::string& pn);
 
         void add(sl_iot io, SIG::sig_list& l);
+        void add(std::vector<sl_iot> io_l, SIG::sig_list& l);
         void add(std::vector<sl_iot> io, SIG::sig_j_ls& l);
 
         enum load_opt_t { load_opt_precise, load_opt_ignore_mid };

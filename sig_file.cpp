@@ -3,12 +3,35 @@
  */
 
 #include "sig_file.h"
-#include "helper/helper_file.h"
-#include "itpp/itpp/base/itfile.h"
+//#include "helper/helper_file.h"
+#include <itpp/base/itfile.h>
 #include <iomanip>
 
 using namespace std;
 using namespace SIG;
+
+// Helper functions for file operations
+inline void create_outdir(const string& dirname) {
+    string cmd = "mkdir -p " + dirname;
+    system(cmd.c_str());
+}
+
+inline void open_outfile(ofstream& fp, const string& filename) {
+    fp.open(filename.c_str(), ios::out);
+}
+
+inline void open_app_outfile(ofstream& fp, const string& filename) {
+    fp.open(filename.c_str(), ios::app);
+}
+
+inline void close_outfile(ofstream& fp) {
+    if (fp.is_open())
+        fp.close();
+}
+
+inline void open_file(ofstream& fp, const string& filename) {
+    fp.open(filename.c_str(), ios::out);
+}
 
 template<class T>
 void to_hex_string(string& outstring, const T& in, const double& scale)
@@ -248,12 +271,11 @@ void sig_file<T>::_write_it()
 }
 
 template<class T>
-void sig_file<T>::set(part_t par)
+void sig_file<T>::set(par_t par)
 {
-    name_t par_name = par.name;
     _ctrl = par.file;
     _scale = std::pow(2, par.fx.fb);
-    _dir_name = "output_data/" + par_name.module;
+    _dir_name = "output_data/" + par.name.module;
     _write_en = _ctrl.t_format > 0 && _buf_push_en;
 }
 
