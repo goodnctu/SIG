@@ -366,6 +366,22 @@ template void sig_j_ls::_load(SIG::sb<double>& v, nlohmann::json& j);
 template void sig_j_ls::_load(SIG::sb<std::complex<double>>& v, nlohmann::json& j);
 
 template <class T>
+void sig_j_ls::_load(SIG::sc<T>& v, nlohmann::json& j){
+    std::string v_n = v.par().name.node;
+    auto it = j.find(v_n);
+    if (it != j.end()){
+        it_warning("load for sc not implemented: " + v_n);
+    } else {
+        it_warning("cannot find " + v_n);
+    }
+}
+
+template void sig_j_ls::_load(SIG::sc<bool>& v, nlohmann::json& j);
+template void sig_j_ls::_load(SIG::sc<int>& v, nlohmann::json& j);
+template void sig_j_ls::_load(SIG::sc<double>& v, nlohmann::json& j);
+template void sig_j_ls::_load(SIG::sc<std::complex<double>>& v, nlohmann::json& j);
+
+template <class T>
 void sig_j_ls::_show(SIG::sig<T>& v, nlohmann::json& j, const bool& disp_hex){
     std::string v_n = v.par().name.node;
     std::ostringstream o;
