@@ -30,18 +30,18 @@ void sig_test_op()
     sa<double> af1, af2, aout;
     sb<double> bf1, bf2, bout;
 
-    bind_sx(s, "my", dim_(1), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_all,w0));
-    bind_sx(a, "my", dim_(1,2), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_all,w1));
+    bind_sx(s, "my", dim_(), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_all,w0));
+    bind_sx(a, "my", dim_(2), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_all,w1));
     bind_sx(b, "my", dim_(2,3), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_all,w2));
-    bind_sx(c, "my", dim_(3,4), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_all,w3));
-    bind_sx(af1,"my",dim_(2,2),fx_(true,Signed,9,4,Sat,Rnd),fi_(ff_all,w0));
-    bind_sx(af2,"my",dim_(2,2),fx_(true,Signed,9,4,Sat,Rnd),fi_(ff_all,w1));
-    bind_sx(aout,"my",dim_(2,2),fx_(true,Signed,9,4,Sat,Rnd),fi_(ff_all,w2));
+    bind_sx(c, "my", dim_(3,4,1), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_all,w3));
+    bind_sx(af1,"my",dim_(2),fx_(true,Signed,9,4,Sat,Rnd),fi_(ff_all,w0));
+    bind_sx(af2,"my",dim_(2),fx_(true,Signed,9,4,Sat,Rnd),fi_(ff_all,w1));
+    bind_sx(aout,"my",dim_(2),fx_(true,Signed,9,4,Sat,Rnd),fi_(ff_all,w2));
 
     s = complex<double>(5.0, 3.1);
     a.v = complex<double>(2.33, 3.31212);
     af1.v = 3.3333;
-    af2.v = complex<double>(2.512, 23.22);
+    af2.v = 2.512;
     af2.v = 1.0;
 
     show(s.v);
@@ -92,8 +92,8 @@ void sig_test_list()
     sb<double> w;
     sig_list s_l;
 
-    s_l.add(sl_iot::in, bind_sx(s,"my",dim_(1),fx_(true,Signed,9,4,Sat,Rnd),fi_(ff_all,w0)));
-    s_l.add(sl_iot::out, bind_sx(v,"my",dim_(2,2),fx_(true,Signed,9,4,Sat,Rnd),fi_(ff_all,w1)));
+    s_l.add(sl_iot::in, bind_sx(s,"my",dim_(),fx_(true,Signed,9,4,Sat,Rnd),fi_(ff_all,w0)));
+    s_l.add(sl_iot::out, bind_sx(v,"my",dim_(2),fx_(true,Signed,9,4,Sat,Rnd),fi_(ff_all,w1)));
     s_l.add(sl_iot::iv, bind_sx(w,"my",dim_(3,3),fx_(true,Signed,4,0,Sat,Trun_Zero),fi_(ff_all,w2)));
 
     s = 2.3; v.v = 1.5; w.v = 2.3;
@@ -106,7 +106,7 @@ void sig_test_list()
     /* behavior of modified drop() */
     SIG::sig_f q;
     SIG::sig_list s_l2;
-    s_l2.add(sl_iot::iv, bind_sx(q,"my",dim_(1),fx_(),fi_(ff_off,w0)));
+    s_l2.add(sl_iot::iv, bind_sx(q,"my",dim_(),fx_(),fi_(ff_off,w0)));
 
     for(int kk=1; kk<2010; kk++){
         q.v = kk;
@@ -120,7 +120,7 @@ void sig_test_json()
 {
     nlohmann::json j;
     sig<complex<double>> s;
-    bind_sx(s,"my",dim_(1),fx_(true,Signed,9,4,Sat,Rnd),fi_(ff_all,w0));
+    bind_sx(s,"my",dim_(),fx_(true,Signed,9,4,Sat,Rnd),fi_(ff_all,w0));
 
     j = s.par();
     cout << j.dump(4) << endl;
@@ -138,10 +138,10 @@ void sig_file_test()
     SIG::sig_ui s_ui;
     SIG::sig_ui64 s_ui64;
 
-    bind_sx(s_i,"my",dim_(1),fx_(true,Signed,10,0,Sat,Rnd),fi_(ff_all,w0));
-    bind_sx(s_b,"my",dim_(1),fx_(true,Signed,32,31,Sat,Rnd),fi_(ff_all,w0));
-    bind_sx(s_f,"my",dim_(1),fx_(true,Signed,32,31,Sat,Rnd),fi_(ff_all,w0));
-    bind_sx(s_c,"my",dim_(1),fx_(true,Signed,8,2,Sat,Rnd),fi_(ff_all,w0));
-    bind_sx(s_ui,"my",dim_(1),fx_(true,Unsigned,9,4,Sat,Rnd),fi_(ff_all,w0));
-    bind_sx(s_ui64,"my",dim_(1),fx_(true,Unsigned,60,0,Sat,Rnd),fi_(ff_all,w0));
+    bind_sx(s_i,"my",dim_(),fx_(true,Signed,10,0,Sat,Rnd),fi_(ff_all,w0));
+    bind_sx(s_b,"my",dim_(),fx_(true,Signed,32,31,Sat,Rnd),fi_(ff_all,w0));
+    bind_sx(s_f,"my",dim_(),fx_(true,Signed,32,31,Sat,Rnd),fi_(ff_all,w0));
+    bind_sx(s_c,"my",dim_(),fx_(true,Signed,8,2,Sat,Rnd),fi_(ff_all,w0));
+    bind_sx(s_ui,"my",dim_(),fx_(true,Unsigned,9,4,Sat,Rnd),fi_(ff_all,w0));
+    bind_sx(s_ui64,"my",dim_(),fx_(true,Unsigned,60,0,Sat,Rnd),fi_(ff_all,w0));
 }

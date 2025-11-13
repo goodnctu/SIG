@@ -135,6 +135,12 @@ void Fix::set(double x, int n, q_mode q)
   re = scale_and_apply_modes(x, q);
 }
 
+void Fix::set(int w, e_mode e, o_mode o, q_mode q)
+{
+  wordlen = w; emode = e; omode = o; qmode = q;
+  init();
+}
+
 void Fix::lshift(int n)
 {
   it_assert_debug(n >= 0, "Fix::lshift: n cannot be negative!");

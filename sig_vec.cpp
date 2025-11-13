@@ -41,6 +41,9 @@ template<class T>
 void sig_base<T>::_alloc_file()
 {
     switch (_ctrl.file.t_dump) {
+    case w_def:
+        _alloc(_file, 1);
+        break;
     case w0:
         _alloc(_file, 1);
         break;
@@ -56,8 +59,13 @@ void sig_base<T>::_alloc_file()
     case w3:
         _alloc(_file, _ctrl.dim.c * _ctrl.dim.l * _ctrl.dim.r);
         break;
+    case c1:
+        _alloc(_file, _ctrl.dim.l);
+        break;
     case c2:
         _alloc(_file, _ctrl.dim.l * _ctrl.dim.r);
+        break;
+    default:
         break;
     }
 }

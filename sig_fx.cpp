@@ -63,10 +63,10 @@ itpp::q_mode to_qmode(lsb_t q)
         case Trun_Zero:
             q_itpp = itpp::TRN_ZERO;
             break;
-        case Rnd_Inf:
+        default:
+        case Rnd:
             q_itpp = itpp::RND_INF;
             break;
-        default:
         case Biased_Rnd:
             q_itpp = itpp::RND;
             break;

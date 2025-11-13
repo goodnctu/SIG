@@ -1,0 +1,1 @@
+DYLD_LIBRARY_PATH=/Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1/itpp-install/lib:$DYLD_LIBRARY_PATH ./sig_main

@@ -210,6 +210,12 @@ void CFix::set(const std::complex<double> &x, int n, q_mode q)
   im = scale_and_apply_modes(std::imag(x), q);
 }
 
+void CFix::set(int w, e_mode e, o_mode o, q_mode q)
+{
+  wordlen = w; emode = e; omode = o; qmode = q;
+  init();
+}
+
 void CFix::lshift(int n)
 {
   it_assert_debug(n >= 0, "CFix::lshift: n cannot be negative!");

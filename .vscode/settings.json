@@ -1,6 +1,7 @@
 {
     "files.associations": {
         "execution": "cpp",
-        "bitset": "cpp"
+        "bitset": "cpp",
+        "complex": "cpp"
     }
 }

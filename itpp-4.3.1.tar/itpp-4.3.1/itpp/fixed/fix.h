@@ -103,6 +103,9 @@ public:
   //! Set data representation (mainly for internal use since it reveals the representation type)
   void set_re(fixrep x) {re = apply_o_mode(x);}
 
+  //! Set word length, sign encoding mode, overflow mode, and quantization mode
+  void set(int w, e_mode e, o_mode o, q_mode q);
+
   //! Left shift \c n bits
   void lshift(int n);
   //! Right shift \c n bits using quantization mode \c qmode (constructor argument)

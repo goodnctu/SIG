@@ -44,17 +44,10 @@ inline void _set(itpp::Vec<S>& v, A x){
 
 template<class S, class A>
 inline void _set(itpp::Vec<S>& v, std::vector<A>& x){
-    assert(v.size() == static_cast<int>(x.size()));
-    int count = std::min(v.size(), static_cast<int>(x.size()));
-    for(int k = 0; k < count; ++k)
-        v[k].set(x[k]);
-}
-
-template<class S, class A>
-inline void _set(itpp::Vec<S>& v, itpp::Vec<A>& x){
     for(int k = 0; k < v.size(); ++k)
         v[k].set(x[k]);
 }
+
 
 template<class S, class A>
 inline void _set(itpp::Mat<S>& v, A x){

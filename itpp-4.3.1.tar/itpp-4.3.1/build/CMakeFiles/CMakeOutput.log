@@ -1,39 +1,39 @@
 Determining if the function std::isfinite exists passed with the following output:
 Change Dir: '/Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1/build/CMakeFiles/CMakeTmp'
 
-Run Build Command(s): /opt/homebrew/bin/cmake -E env VERBOSE=1 /usr/bin/make -f Makefile cmTC_bbb1b/fast
-/Applications/Xcode.app/Contents/Developer/usr/bin/make  -f CMakeFiles/cmTC_bbb1b.dir/build.make CMakeFiles/cmTC_bbb1b.dir/build
-Building CXX object CMakeFiles/cmTC_bbb1b.dir/CheckFunctionExists.cpp.o
-/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/c++   -DCHECK_FUNCTION_EXISTS=std::isfinite -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.1.sdk -MD -MT CMakeFiles/cmTC_bbb1b.dir/CheckFunctionExists.cpp.o -MF CMakeFiles/cmTC_bbb1b.dir/CheckFunctionExists.cpp.o.d -o CMakeFiles/cmTC_bbb1b.dir/CheckFunctionExists.cpp.o -c /Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1/cmake/Modules/CheckFunctionExists.cpp
-Linking CXX executable cmTC_bbb1b
-/opt/homebrew/bin/cmake -E cmake_link_script CMakeFiles/cmTC_bbb1b.dir/link.txt --verbose=1
-/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/c++  -DCHECK_FUNCTION_EXISTS=std::isfinite -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.1.sdk -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/cmTC_bbb1b.dir/CheckFunctionExists.cpp.o -o cmTC_bbb1b  -lm
+Run Build Command(s): /opt/homebrew/bin/cmake -E env VERBOSE=1 /usr/bin/make -f Makefile cmTC_1b80e/fast
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  -f CMakeFiles/cmTC_1b80e.dir/build.make CMakeFiles/cmTC_1b80e.dir/build
+Building CXX object CMakeFiles/cmTC_1b80e.dir/CheckFunctionExists.cpp.o
+/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/c++   -DCHECK_FUNCTION_EXISTS=std::isfinite -arch arm64 -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.1.sdk -MD -MT CMakeFiles/cmTC_1b80e.dir/CheckFunctionExists.cpp.o -MF CMakeFiles/cmTC_1b80e.dir/CheckFunctionExists.cpp.o.d -o CMakeFiles/cmTC_1b80e.dir/CheckFunctionExists.cpp.o -c /Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1/cmake/Modules/CheckFunctionExists.cpp
+Linking CXX executable cmTC_1b80e
+/opt/homebrew/bin/cmake -E cmake_link_script CMakeFiles/cmTC_1b80e.dir/link.txt --verbose=1
+/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/c++  -DCHECK_FUNCTION_EXISTS=std::isfinite -arch arm64 -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.1.sdk -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/cmTC_1b80e.dir/CheckFunctionExists.cpp.o -o cmTC_1b80e  -lm
 
 
 
 Determining if the function std::isinf exists passed with the following output:
 Change Dir: '/Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1/build/CMakeFiles/CMakeTmp'
 
-Run Build Command(s): /opt/homebrew/bin/cmake -E env VERBOSE=1 /usr/bin/make -f Makefile cmTC_2a610/fast
-/Applications/Xcode.app/Contents/Developer/usr/bin/make  -f CMakeFiles/cmTC_2a610.dir/build.make CMakeFiles/cmTC_2a610.dir/build
-Building CXX object CMakeFiles/cmTC_2a610.dir/CheckFunctionExists.cpp.o
-/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/c++   -DCHECK_FUNCTION_EXISTS=std::isinf -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.1.sdk -MD -MT CMakeFiles/cmTC_2a610.dir/CheckFunctionExists.cpp.o -MF CMakeFiles/cmTC_2a610.dir/CheckFunctionExists.cpp.o.d -o CMakeFiles/cmTC_2a610.dir/CheckFunctionExists.cpp.o -c /Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1/cmake/Modules/CheckFunctionExists.cpp
-Linking CXX executable cmTC_2a610
-/opt/homebrew/bin/cmake -E cmake_link_script CMakeFiles/cmTC_2a610.dir/link.txt --verbose=1
-/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/c++  -DCHECK_FUNCTION_EXISTS=std::isinf -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.1.sdk -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/cmTC_2a610.dir/CheckFunctionExists.cpp.o -o cmTC_2a610  -lm
+Run Build Command(s): /opt/homebrew/bin/cmake -E env VERBOSE=1 /usr/bin/make -f Makefile cmTC_2e5d1/fast
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  -f CMakeFiles/cmTC_2e5d1.dir/build.make CMakeFiles/cmTC_2e5d1.dir/build
+Building CXX object CMakeFiles/cmTC_2e5d1.dir/CheckFunctionExists.cpp.o
+/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/c++   -DCHECK_FUNCTION_EXISTS=std::isinf -arch arm64 -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.1.sdk -MD -MT CMakeFiles/cmTC_2e5d1.dir/CheckFunctionExists.cpp.o -MF CMakeFiles/cmTC_2e5d1.dir/CheckFunctionExists.cpp.o.d -o CMakeFiles/cmTC_2e5d1.dir/CheckFunctionExists.cpp.o -c /Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1/cmake/Modules/CheckFunctionExists.cpp
+Linking CXX executable cmTC_2e5d1
+/opt/homebrew/bin/cmake -E cmake_link_script CMakeFiles/cmTC_2e5d1.dir/link.txt --verbose=1
+/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/c++  -DCHECK_FUNCTION_EXISTS=std::isinf -arch arm64 -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.1.sdk -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/cmTC_2e5d1.dir/CheckFunctionExists.cpp.o -o cmTC_2e5d1  -lm
 
 
 
 Determining if the function std::isnan exists passed with the following output:
 Change Dir: '/Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1/build/CMakeFiles/CMakeTmp'
 
-Run Build Command(s): /opt/homebrew/bin/cmake -E env VERBOSE=1 /usr/bin/make -f Makefile cmTC_22581/fast
-/Applications/Xcode.app/Contents/Developer/usr/bin/make  -f CMakeFiles/cmTC_22581.dir/build.make CMakeFiles/cmTC_22581.dir/build
-Building CXX object CMakeFiles/cmTC_22581.dir/CheckFunctionExists.cpp.o
-/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/c++   -DCHECK_FUNCTION_EXISTS=std::isnan -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.1.sdk -MD -MT CMakeFiles/cmTC_22581.dir/CheckFunctionExists.cpp.o -MF CMakeFiles/cmTC_22581.dir/CheckFunctionExists.cpp.o.d -o CMakeFiles/cmTC_22581.dir/CheckFunctionExists.cpp.o -c /Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1/cmake/Modules/CheckFunctionExists.cpp
-Linking CXX executable cmTC_22581
-/opt/homebrew/bin/cmake -E cmake_link_script CMakeFiles/cmTC_22581.dir/link.txt --verbose=1
-/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/c++  -DCHECK_FUNCTION_EXISTS=std::isnan -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.1.sdk -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/cmTC_22581.dir/CheckFunctionExists.cpp.o -o cmTC_22581  -lm
+Run Build Command(s): /opt/homebrew/bin/cmake -E env VERBOSE=1 /usr/bin/make -f Makefile cmTC_406e6/fast
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  -f CMakeFiles/cmTC_406e6.dir/build.make CMakeFiles/cmTC_406e6.dir/build
+Building CXX object CMakeFiles/cmTC_406e6.dir/CheckFunctionExists.cpp.o
+/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/c++   -DCHECK_FUNCTION_EXISTS=std::isnan -arch arm64 -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.1.sdk -MD -MT CMakeFiles/cmTC_406e6.dir/CheckFunctionExists.cpp.o -MF CMakeFiles/cmTC_406e6.dir/CheckFunctionExists.cpp.o.d -o CMakeFiles/cmTC_406e6.dir/CheckFunctionExists.cpp.o -c /Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1/cmake/Modules/CheckFunctionExists.cpp
+Linking CXX executable cmTC_406e6
+/opt/homebrew/bin/cmake -E cmake_link_script CMakeFiles/cmTC_406e6.dir/link.txt --verbose=1
+/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/c++  -DCHECK_FUNCTION_EXISTS=std::isnan -arch arm64 -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.1.sdk -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/cmTC_406e6.dir/CheckFunctionExists.cpp.o -o cmTC_406e6  -lm
 
 
 

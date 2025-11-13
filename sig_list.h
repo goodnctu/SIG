@@ -136,11 +136,11 @@ public:
 
 inline void dump_fxp_cfg(const std::string& name, const fx_t& fx, const file_t& file){
     if(file.t_format != ff_t::ff_off){
-        auto get_fxp_cfg = [&](fx_t fx){
-            bool sign_bit = fx.s == su_t::Signed ? 1 : 0;
-            bool round = fx.q == lsb_t::Rnd ? 1 : 0;
-            int ov_type = fx.o == msb_t::Sat ? 0 : fx.o == msb_t::SymS ? 1 : 2;
-            return " = {1'b"+std::to_string(sign_bit)+", 1'b"+std::to_string(round)+", 2'd"+std::to_string(ov_type)+",8'd"+std::to_string(int(fx.fb))+",8'd"+std::to_string(int(fx.tb))+"};";
+        auto get_fxp_cfg = [&](fx_t fxp){
+            bool sign_bit = fxp.s == su_t::Signed ? 1 : 0;
+            bool round = fxp.q == lsb_t::Rnd ? 1 : 0;
+            int ov_type = fxp.o == msb_t::Sat ? 0 : fxp.o == msb_t::SymS ? 1 : 2;
+            return " = {1'b"+std::to_string(sign_bit)+", 1'b"+std::to_string(round)+", 2'd"+std::to_string(ov_type)+",8'd"+std::to_string(int(fxp.fb))+",8'd"+std::to_string(int(fxp.tb))+"};";
         };
         auto update_node_name = [&](std::string node_name){
             size_t pos = 0;

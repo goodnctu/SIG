@@ -19,7 +19,7 @@ namespace SIG {
 
     struct sig_j_elem {
         void *ptr;
-        sig_j_elem_t sig_t;
+        sig_j_elem_t sig_t_m;
         std_t std_t_m;
         bool disp_hex;
         std::string pn;
@@ -46,10 +46,10 @@ namespace SIG {
         void add(SIG::sb_c& v, const bool& disp_hex = false);
         void add(SIG::sb_f& v, const bool& disp_hex = false);
 
-        void add(SIG::sc_i& v, const bool& disp_hex = false){};
-        void add(SIG::sc_b& v);
-        void add(SIG::sc_c& v);
-        void add(SIG::sc_f& v);
+        void add(SIG::sc_i& v, const bool& disp_hex = false);
+        void add(SIG::sc_b& v, const bool& disp_hex = false);
+        void add(SIG::sc_c& v, const bool& disp_hex = false);
+        void add(SIG::sc_f& v, const bool& disp_hex = false);
 
         void add(int& v, const std::string& pn);
         void add(unsigned int& v, const std::string& pn);

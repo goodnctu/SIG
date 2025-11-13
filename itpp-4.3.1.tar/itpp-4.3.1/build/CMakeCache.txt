@@ -44,9 +44,6 @@ BLAS_sgemm_LIBRARY:FILEPATH=BLAS_sgemm_LIBRARY-NOTFOUND
 //Path to a library.
 BLAS_tatlas_LIBRARY:FILEPATH=BLAS_tatlas_LIBRARY-NOTFOUND
 
-//No help, variable specified on the command line.
-BUILD_DOCUMENTATION:UNINITIALIZED=OFF
-
 //Path to a program.
 CMAKE_ADDR2LINE:FILEPATH=CMAKE_ADDR2LINE-NOTFOUND
 
@@ -268,7 +265,7 @@ FFT_LIBRARIES:FILEPATH=/opt/homebrew/lib/libfftw3.dylib
 HTLATEX_COMPILER:FILEPATH=HTLATEX_COMPILER-NOTFOUND
 
 //Building HTML documentation with Doxygen if available
-HTML_DOCS:BOOL=OFF
+HTML_DOCS:BOOL=ON
 
 //Value Computed by CMake
 ITPP_BINARY_DIR:STATIC=/Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1/build

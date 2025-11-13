@@ -61,7 +61,7 @@ inline itpp::Vec<se<T>>& operator-(A a, itpp::Vec<se<T>>& b){
     static itpp::Vec<se<T>> out;
     out.set_size(b.size(), false);
     for(int k=0; k<out.size(); k++)
-        out[k] = (T)a - (T)b[k];
+        out[k] = static_cast<T>(a) - b[k].v;
     return out;
 }
 
@@ -127,7 +127,7 @@ inline itpp::Vec<se<T>>& operator/(A a, itpp::Vec<se<T>>& b){
     static itpp::Vec<se<T>> out;
     out.set_size(b.size(), false);
     for(int k=0; k<out.size(); k++)
-        out[k] = (T)a / b[k];
+        out[k] = static_cast<T>(a) / b[k].v;
     return out;
 }
 
@@ -182,7 +182,7 @@ inline itpp::Mat<se<T>>& operator-(A a, itpp::Mat<se<T>>& b){
     static itpp::Mat<se<T>> out(b.rows(), b.cols());
     for(int r=0; r<out.rows(); r++)
         for(int c=0; c<out.cols(); c++)
-            out(r,c) -= (T)a-b(r,c);
+            out(r,c) = static_cast<T>(a) - b(r,c).v;
     return out;
 }
 
@@ -236,7 +236,7 @@ inline itpp::Mat<se<T>>& operator/(A a, itpp::Mat<se<T>>& b){
     static itpp::Mat<se<T>> out(b.rows(), b.cols());
     for(int r=0; r<out.rows(); r++)
         for(int c=0; c<out.cols(); c++)
-            out(r,c) = (T)a / b(r,c);
+            out(r,c) = static_cast<T>(a) / b(r,c).v;
     return out;
 }
 

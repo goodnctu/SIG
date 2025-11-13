@@ -53,7 +53,6 @@ enum lsb_t:uint8_t{
     Trun,
     Rnd_Zero,
     Trun_Zero,
-    Rnd_Inf,
     Biased_Rnd
 };
 

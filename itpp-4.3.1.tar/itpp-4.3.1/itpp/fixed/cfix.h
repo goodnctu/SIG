@@ -124,6 +124,7 @@ public:
   void set_re(fixrep x) {re = apply_o_mode(x);}
   //! Set data representation for imaginary part (mainly for internal use since it reveals the representation type)
   void set_im(fixrep x) {im = apply_o_mode(x);}
+  void set(int w, e_mode e, o_mode o, q_mode q);
 
   //! Left shift \c n bits
   void lshift(int n);
