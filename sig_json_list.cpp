@@ -13,7 +13,7 @@ namespace SIG {
 void sig_j_ls::add(SIG::sig_i& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sig_i;
+    e.sig_t_m = sig_sig_i;
     e.disp_hex = disp_hex;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -22,7 +22,7 @@ void sig_j_ls::add(SIG::sig_i& v, const bool& disp_hex){
 void sig_j_ls::add(SIG::sig_ui& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sig_ui;
+    e.sig_t_m = sig_sig_ui;
     e.disp_hex = disp_hex;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -31,7 +31,7 @@ void sig_j_ls::add(SIG::sig_ui& v, const bool& disp_hex){
 void sig_j_ls::add(SIG::sig_ui64& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sig_ui64;
+    e.sig_t_m = sig_sig_ui64;
     e.disp_hex = disp_hex;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -40,7 +40,7 @@ void sig_j_ls::add(SIG::sig_ui64& v, const bool& disp_hex){
 void sig_j_ls::add(int& v, const std::string& pn){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_none;
+    e.sig_t_m = sig_none;
     e.std_t_m = std_int;
     e.disp_hex = false;
     e.pn = pn;
@@ -50,7 +50,7 @@ void sig_j_ls::add(int& v, const std::string& pn){
 void sig_j_ls::add(unsigned int& v, const std::string& pn){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_none;
+    e.sig_t_m = sig_none;
     e.std_t_m = std_unsigned_int;
     e.disp_hex = false;
     e.pn = pn;
@@ -60,7 +60,7 @@ void sig_j_ls::add(unsigned int& v, const std::string& pn){
 void sig_j_ls::add(std::string& v, const std::string& pn){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_none;
+    e.sig_t_m = sig_none;
     e.std_t_m = std_string;
     e.disp_hex = false;
     e.pn = pn;
@@ -70,7 +70,7 @@ void sig_j_ls::add(std::string& v, const std::string& pn){
 void sig_j_ls::add(bool& v, const std::string& pn){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_none;
+    e.sig_t_m = sig_none;
     e.std_t_m = std_bool;
     e.disp_hex = false;
     e.pn = pn;
@@ -80,7 +80,7 @@ void sig_j_ls::add(bool& v, const std::string& pn){
 void sig_j_ls::add(SIG::sig_b& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sig_b;
+    e.sig_t_m = sig_sig_b;
     e.disp_hex = disp_hex;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -89,7 +89,7 @@ void sig_j_ls::add(SIG::sig_b& v, const bool& disp_hex){
 void sig_j_ls::add(SIG::sig_c& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sig_c;
+    e.sig_t_m = sig_sig_c;
     e.disp_hex = false;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -98,7 +98,7 @@ void sig_j_ls::add(SIG::sig_c& v, const bool& disp_hex){
 void sig_j_ls::add(SIG::sig_f& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sig_f;
+    e.sig_t_m = sig_sig_f;
     e.disp_hex = disp_hex;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -107,7 +107,7 @@ void sig_j_ls::add(SIG::sig_f& v, const bool& disp_hex){
 void sig_j_ls::add(SIG::sa_i& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sa_i;
+    e.sig_t_m = sig_sa_i;
     e.disp_hex = disp_hex;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -116,7 +116,7 @@ void sig_j_ls::add(SIG::sa_i& v, const bool& disp_hex){
 void sig_j_ls::add(SIG::sa_ui& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sa_ui;
+    e.sig_t_m = sig_sa_ui;
     e.disp_hex = disp_hex;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -125,7 +125,7 @@ void sig_j_ls::add(SIG::sa_ui& v, const bool& disp_hex){
 void sig_j_ls::add(SIG::sa_ui64& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sa_ui64;
+    e.sig_t_m = sig_sa_ui64;
     e.disp_hex = disp_hex;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -134,7 +134,7 @@ void sig_j_ls::add(SIG::sa_ui64& v, const bool& disp_hex){
 void sig_j_ls::add(SIG::sa_b& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sa_b;
+    e.sig_t_m = sig_sa_b;
     e.disp_hex = disp_hex;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -143,7 +143,7 @@ void sig_j_ls::add(SIG::sa_b& v, const bool& disp_hex){
 void sig_j_ls::add(SIG::sa_f& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sa_f;
+    e.sig_t_m = sig_sa_f;
     e.disp_hex = disp_hex;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -152,7 +152,7 @@ void sig_j_ls::add(SIG::sa_f& v, const bool& disp_hex){
 void sig_j_ls::add(SIG::sa_c& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sa_c;
+    e.sig_t_m = sig_sa_c;
     e.disp_hex = false;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -161,7 +161,7 @@ void sig_j_ls::add(SIG::sa_c& v, const bool& disp_hex){
 void sig_j_ls::add(SIG::sb_i& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sb_i;
+    e.sig_t_m = sig_sb_i;
     e.disp_hex = disp_hex;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -170,7 +170,7 @@ void sig_j_ls::add(SIG::sb_i& v, const bool& disp_hex){
 void sig_j_ls::add(SIG::sb_b& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sb_b;
+    e.sig_t_m = sig_sb_b;
     e.disp_hex = disp_hex;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -179,7 +179,7 @@ void sig_j_ls::add(SIG::sb_b& v, const bool& disp_hex){
 void sig_j_ls::add(SIG::sb_c& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sb_c;
+    e.sig_t_m = sig_sb_c;
     e.disp_hex = false;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -188,7 +188,43 @@ void sig_j_ls::add(SIG::sb_c& v, const bool& disp_hex){
 void sig_j_ls::add(SIG::sb_f& v, const bool& disp_hex){
     sig_j_elem e;
     e.ptr = (void*)&v;
-    e.sig_t = sig_sb_f;
+    e.sig_t_m = sig_sb_f;
+    e.disp_hex = disp_hex;
+    e.pn = v.par().name.node;
+    ls.push_back(e);
+}
+
+void sig_j_ls::add(SIG::sc_i& v, const bool& disp_hex){
+    sig_j_elem e;
+    e.ptr = (void*)&v;
+    e.sig_t_m = sig_sc_i;
+    e.disp_hex = disp_hex;
+    e.pn = v.par().name.node;
+    ls.push_back(e);
+}
+
+void sig_j_ls::add(SIG::sc_b& v, const bool& disp_hex){
+    sig_j_elem e;
+    e.ptr = (void*)&v;
+    e.sig_t_m = sig_sc_b;
+    e.disp_hex = disp_hex;
+    e.pn = v.par().name.node;
+    ls.push_back(e);
+}
+
+void sig_j_ls::add(SIG::sc_c& v, const bool& disp_hex){
+    sig_j_elem e;
+    e.ptr = (void*)&v;
+    e.sig_t_m = sig_sc_c;
+    e.disp_hex = disp_hex;
+    e.pn = v.par().name.node;
+    ls.push_back(e);
+}
+
+void sig_j_ls::add(SIG::sc_f& v, const bool& disp_hex){
+    sig_j_elem e;
+    e.ptr = (void*)&v;
+    e.sig_t_m = sig_sc_f;
     e.disp_hex = disp_hex;
     e.pn = v.par().name.node;
     ls.push_back(e);
@@ -454,8 +490,8 @@ void sig_j_ls::loadj(nlohmann::json& j_in, const load_opt_t& load_opt){
     }
 
     for (auto& a : ls){
-        if (a.sig_t != sig_none){
-            switch (a.sig_t){
+        if (a.sig_t_m != sig_none){
+            switch (a.sig_t_m){
                 case sig_sig_i:
                     _load(*(SIG::sig_i*)a.ptr, j);
                     break;
@@ -519,8 +555,8 @@ void sig_j_ls::loadj(nlohmann::json& j_in, const load_opt_t& load_opt){
 
 void sig_j_ls::showj(nlohmann::json& j){
     for (auto& a : ls){
-        if (a.sig_t != sig_none){
-            switch (a.sig_t){
+        if (a.sig_t_m != sig_none){
+            switch (a.sig_t_m){
                 case sig_sig_i:
                     _show(*(SIG::sig_i*)a.ptr, j, a.disp_hex);
                     break;

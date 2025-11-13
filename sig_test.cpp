@@ -37,7 +37,8 @@ void sig_test_op()
     bind_sx(af1,"my",dim_(2),fx_(true,Signed,9,4,Sat,Rnd),fi_(ff_all,w0));
     bind_sx(af2,"my",dim_(2),fx_(true,Signed,9,4,Sat,Rnd),fi_(ff_all,w1));
     bind_sx(aout,"my",dim_(2),fx_(true,Signed,9,4,Sat,Rnd),fi_(ff_all,w2));
-
+    bind_sx(bf1, "my", dim_(2,2), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_all, w2));
+    bind_sx(bf2, "my", dim_(2,2), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_all, w2));
     s = complex<double>(5.0, 3.1);
     a.v = complex<double>(2.33, 3.31212);
     af1.v = 3.3333;
@@ -58,12 +59,14 @@ void sig_test_op()
     show(aout.v = 100 * af2.v);
     show(aout.v = 100 / af2.v);
 
-    bf1.v = af1.v;
-    bf2.v = af2.v;
+    for (int r = 0; r < bf1.row(); ++r) {
+        for (int c = 0; c < bf1.col(); ++c) {
+            bf1.v(r,c) = af1.v[r].v;   // sa<double> 的元素在 se<double>::v 裡
+            bf2.v(r,c) = af2.v[r].v;
+        }
+    }
     show(bf1.v);
-    show(bf2.v);
-
-    // Commented out due to operator ambiguity
+    show(bf2.v);    // Commented out due to operator ambiguity
     // show(bout.v = bf1.v + bf2.v);
     // show(bout.v = bf1.v - bf2.v);
     // show(bout.v = bf1.v * bf2.v);
