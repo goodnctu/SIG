@@ -1,7 +1,8 @@
 #include "sig_list.h"
 #include "nlohmann/json.hpp"
 #include <itpp/itbase.h>
-
+#include <chrono>
+#include <random>
 using namespace std;
 using namespace SIG;
 
@@ -147,4 +148,57 @@ void sig_file_test()
     bind_sx(s_c,"my",dim_(),fx_(true,Signed,8,2,Sat,Rnd),fi_(ff_all,w0));
     bind_sx(s_ui,"my",dim_(),fx_(true,Unsigned,9,4,Sat,Rnd),fi_(ff_all,w0));
     bind_sx(s_ui64,"my",dim_(),fx_(true,Unsigned,60,0,Sat,Rnd),fi_(ff_all,w0));
+}
+
+void sig_test_hd(){
+    sig<complex<double>> s;
+    sa<double> vec;
+    sb<double> mat;
+
+    bind_sx(s,   "mod", dim_(),     fx_(true,Signed,9,2,Sat,Rnd), fi_(ff_all,w0));
+    bind_sx(vec, "mod", dim_(2),    fx_(true,Signed,9,2,Sat,Rnd), fi_(ff_all,w1));
+    bind_sx(mat, "mod", dim_(2, 3), fx_(true,Signed,9,2,Sat,Rnd), fi_(ff_all,w2));
+
+    s = {5.0, 3.1};
+    vec.v[0] = 3.3;
+    mat.v(0,1) = 2.0;
+
+    show(s.v);     // se<complex>：透過 macro 顯示
+    show(vec.v);   // sa<double>
+    show(mat.v);   // sb<double>
+
+}
+
+void sig_perf(){
+    std::cout << "Running SIG performance tests" << std::endl;
+    using clock = std::chrono::steady_clock;
+    const int N = 2000000;
+
+    sa<double> sig_vec;
+    bind_sx(sig_vec, "bench", dim_(N), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_off, w0));
+
+    std::vector<double> std_vec(N);
+
+    // 改成給 random
+    std::mt19937 rng(42); // 固定 seed 方便 repeat
+    std::uniform_real_distribution<double> dist(0.0, 1.0);
+    // 先產生 random 再 assign，避免把產生 random 的時間算進去
+    std::vector<double> temp_rand(N);
+    for (int i = 0; i < N; ++i) temp_rand[i] = dist(rng);
+
+    auto t0 = clock::now();
+    for (int i = 0; i < N; ++i) sig_vec.v[i] = temp_rand[i];
+    auto t1 = clock::now();
+
+    auto t2 = clock::now();
+    for (int i = 0; i < N; ++i) std_vec[i] = temp_rand[i];
+    auto t3 = clock::now();
+
+    auto t4 = clock::now(); sig_vec.reset(); auto t5 = clock::now();
+    auto t6 = clock::now(); std::fill(std_vec.begin(), std_vec.end(), 0.0); auto t7 = clock::now();
+
+    std::cout << "sig assign: " << std::chrono::duration<double, std::milli>(t1 - t0).count() << " ms\n";
+    std::cout << "std assign: " << std::chrono::duration<double, std::milli>(t3 - t2).count() << " ms\n";
+    std::cout << "sig reset:  " << std::chrono::duration<double, std::milli>(t5 - t4).count() << " ms\n";
+    std::cout << "std reset:  " << std::chrono::duration<double, std::milli>(t7 - t6).count() << " ms\n";
 }

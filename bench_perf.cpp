@@ -1,0 +1,396 @@
+#include "sig_vec.h"
+
+#include <algorithm>
+#include <chrono>
+#include <iomanip>
+#include <iostream>
+#include <string>
+#include <vector>
+
+namespace {
+
+volatile double g_sink = 0.0;
+
+inline void do_not_optimize(double value) {
+    g_sink += value;
+}
+
+template <typename Func>
+double measure(size_t iterations, Func&& func) {
+    auto start = std::chrono::steady_clock::now();
+    for (size_t i = 0; i < iterations; ++i) {
+        func(i);
+    }
+    auto end = std::chrono::steady_clock::now();
+    return std::chrono::duration<double, std::milli>(end - start).count();
+}
+
+struct OperationTimings {
+    double assign_ms{};
+    double add_ms{};
+    double sub_ms{};
+    double mul_ms{};
+    double reset_ms{};
+};
+
+struct ComparisonResult {
+    OperationTimings sig;
+    OperationTimings stl;
+    std::string details;
+};
+
+SIG::par_t make_scalar_par(const std::string& node_name) {
+    SIG::par_t par = SIG::par_();
+    par.name = SIG::name_("bench", node_name);
+    par.dim = SIG::dim_();
+    par.fx = SIG::fx_(false, SIG::Signed, 1, 0, SIG::Sat, SIG::Rnd);
+    par.file = SIG::fi_(SIG::ff_off);
+    return par;
+}
+
+SIG::par_t make_vector_par(const std::string& node_name, int length) {
+    SIG::par_t par = SIG::par_();
+    par.name = SIG::name_("bench", node_name);
+    par.dim = SIG::dim_(length);
+    par.fx = SIG::fx_(false, SIG::Signed, 1, 0, SIG::Sat, SIG::Rnd);
+    par.file = SIG::fi_(SIG::ff_off);
+    return par;
+}
+
+SIG::par_t make_matrix_par(const std::string& node_name, int rows, int cols) {
+    SIG::par_t par = SIG::par_();
+    par.name = SIG::name_("bench", node_name);
+    par.dim = SIG::dim_(rows, cols);
+    par.fx = SIG::fx_(false, SIG::Signed, 1, 0, SIG::Sat, SIG::Rnd);
+    par.file = SIG::fi_(SIG::ff_off);
+    return par;
+}
+
+ComparisonResult benchmark_scalar() {
+    const size_t iterations = 5'000'000;
+    std::vector<double> values_a(iterations);
+    std::vector<double> values_b(iterations);
+    for (size_t i = 0; i < iterations; ++i) {
+        values_a[i] = static_cast<double>((i % 1000) * 0.5);
+        values_b[i] = static_cast<double>((i % 2000) * 0.25);
+    }
+
+    SIG::sig_f sig_scalar;
+    sig_scalar.set(make_scalar_par("sig_scalar"));
+    SIG::sig_f sig_a;
+    sig_a.set(make_scalar_par("sig_a"));
+    SIG::sig_f sig_b;
+    sig_b.set(make_scalar_par("sig_b"));
+
+    OperationTimings sig_times;
+    sig_times.assign_ms = measure(iterations, [&](size_t idx) {
+        sig_scalar = values_a[idx];
+        do_not_optimize(static_cast<double>(sig_scalar));
+    });
+    sig_times.add_ms = measure(iterations, [&](size_t idx) {
+        sig_a = values_a[idx];
+        sig_b = values_b[idx];
+        double res = sig_a.v + sig_b.v;
+        do_not_optimize(res);
+    });
+    sig_times.sub_ms = measure(iterations, [&](size_t idx) {
+        sig_a = values_a[idx];
+        sig_b = values_b[idx];
+        double res = sig_a.v - sig_b.v;
+        do_not_optimize(res);
+    });
+    sig_times.mul_ms = measure(iterations, [&](size_t idx) {
+        sig_a = values_a[idx];
+        sig_b = values_b[idx];
+        double res = sig_a.v * sig_b.v;
+        do_not_optimize(res);
+    });
+    sig_times.reset_ms = measure(iterations, [&](size_t) {
+        sig_scalar.reset();
+        do_not_optimize(static_cast<double>(sig_scalar));
+    });
+
+    double std_scalar = 0.0;
+    double std_a = 0.0;
+    double std_b = 0.0;
+    OperationTimings std_times;
+    std_times.assign_ms = measure(iterations, [&](size_t idx) {
+        std_scalar = values_a[idx];
+        do_not_optimize(std_scalar);
+    });
+    std_times.add_ms = measure(iterations, [&](size_t idx) {
+        std_a = values_a[idx];
+        std_b = values_b[idx];
+        double res = std_a + std_b;
+        do_not_optimize(res);
+    });
+    std_times.sub_ms = measure(iterations, [&](size_t idx) {
+        std_a = values_a[idx];
+        std_b = values_b[idx];
+        double res = std_a - std_b;
+        do_not_optimize(res);
+    });
+    std_times.mul_ms = measure(iterations, [&](size_t idx) {
+        std_a = values_a[idx];
+        std_b = values_b[idx];
+        double res = std_a * std_b;
+        do_not_optimize(res);
+    });
+    std_times.reset_ms = measure(iterations, [&](size_t) {
+        std_scalar = 0.0;
+        do_not_optimize(std_scalar);
+    });
+
+    return {sig_times, std_times, "5,000,000 iterations"};
+}
+
+ComparisonResult benchmark_vector() {
+    constexpr int length = 1024;
+    const size_t iterations = 2000;
+
+    SIG::sa_f vec_a;
+    vec_a.set(make_vector_par("sa_a", length));
+    SIG::sa_f vec_b;
+    vec_b.set(make_vector_par("sa_b", length));
+    SIG::sa_f vec_tmp;
+    vec_tmp.set(make_vector_par("sa_tmp", length));
+
+    OperationTimings sig_times;
+    sig_times.assign_ms = measure(iterations, [&](size_t iter) {
+        double base = static_cast<double>(iter % 1000);
+        for (int idx = 0; idx < length; ++idx) {
+            vec_a.v[idx] = base + idx;
+        }
+        do_not_optimize(vec_a.v[(iter + 7) % length].v);
+    });
+    sig_times.add_ms = measure(iterations, [&](size_t iter) {
+        int idx = static_cast<int>(iter % length);
+        vec_a.v[idx] = static_cast<double>(idx + iter);
+        vec_b.v[idx] = static_cast<double>(idx - iter);
+        for (int i = 0; i < length; ++i) {
+            vec_tmp.v[i] = vec_a.v[i] + vec_b.v[i];
+        }
+        do_not_optimize(vec_tmp.v[(idx + 3) % length].v);
+    });
+    sig_times.sub_ms = measure(iterations, [&](size_t iter) {
+        int idx = static_cast<int>(iter % length);
+        vec_a.v[idx] = static_cast<double>(idx + iter);
+        vec_b.v[idx] = static_cast<double>(iter * 0.5);
+        for (int i = 0; i < length; ++i) {
+            vec_tmp.v[i] = vec_a.v[i] - vec_b.v[i];
+        }
+        do_not_optimize(vec_tmp.v[(idx + 5) % length].v);
+    });
+    sig_times.mul_ms = measure(iterations, [&](size_t iter) {
+        int idx = static_cast<int>(iter % length);
+        vec_a.v[idx] = static_cast<double>(idx + iter);
+        vec_b.v[idx] = static_cast<double>(idx + 1);
+        for (int i = 0; i < length; ++i) {
+            vec_tmp.v[i] = vec_a.v[i] * vec_b.v[i];
+        }
+        do_not_optimize(vec_tmp.v[(idx + 11) % length].v);
+    });
+    sig_times.reset_ms = measure(iterations, [&](size_t) {
+        vec_a.reset();
+        do_not_optimize(vec_a.v[0].v);
+    });
+
+    std::vector<double> std_vec_a(length, 0.0);
+    std::vector<double> std_vec_b(length, 0.0);
+    std::vector<double> std_vec_out(length, 0.0);
+
+    OperationTimings std_times;
+    std_times.assign_ms = measure(iterations, [&](size_t iter) {
+        double base = static_cast<double>(iter % 1000);
+        for (int idx = 0; idx < length; ++idx) {
+            std_vec_a[idx] = base + idx;
+        }
+        do_not_optimize(std_vec_a[(iter + 7) % length]);
+    });
+    std_times.add_ms = measure(iterations, [&](size_t iter) {
+        int idx = static_cast<int>(iter % length);
+        std_vec_a[idx] = static_cast<double>(idx + iter);
+        std_vec_b[idx] = static_cast<double>(idx - iter);
+        for (int i = 0; i < length; ++i) {
+            std_vec_out[i] = std_vec_a[i] + std_vec_b[i];
+        }
+        do_not_optimize(std_vec_out[(idx + 3) % length]);
+    });
+    std_times.sub_ms = measure(iterations, [&](size_t iter) {
+        int idx = static_cast<int>(iter % length);
+        std_vec_a[idx] = static_cast<double>(idx + iter);
+        std_vec_b[idx] = static_cast<double>(iter * 0.5);
+        for (int i = 0; i < length; ++i) {
+            std_vec_out[i] = std_vec_a[i] - std_vec_b[i];
+        }
+        do_not_optimize(std_vec_out[(idx + 5) % length]);
+    });
+    std_times.mul_ms = measure(iterations, [&](size_t iter) {
+        int idx = static_cast<int>(iter % length);
+        std_vec_a[idx] = static_cast<double>(idx + iter);
+        std_vec_b[idx] = static_cast<double>(idx + 1);
+        for (int i = 0; i < length; ++i) {
+            std_vec_out[i] = std_vec_a[i] * std_vec_b[i];
+        }
+        do_not_optimize(std_vec_out[(idx + 11) % length]);
+    });
+    std_times.reset_ms = measure(iterations, [&](size_t) {
+        std::fill(std_vec_a.begin(), std_vec_a.end(), 0.0);
+        do_not_optimize(std_vec_a[0]);
+    });
+
+    return {sig_times, std_times, "vector length 1024, 2000 iterations"};
+}
+
+ComparisonResult benchmark_matrix() {
+    constexpr int rows = 64;
+    constexpr int cols = 64;
+    const size_t iterations = 300;
+
+    SIG::sb_f mat_a;
+    mat_a.set(make_matrix_par("sb_a", rows, cols));
+    SIG::sb_f mat_b;
+    mat_b.set(make_matrix_par("sb_b", rows, cols));
+    SIG::sb_f mat_tmp;
+    mat_tmp.set(make_matrix_par("sb_tmp", rows, cols));
+
+    OperationTimings sig_times;
+    sig_times.assign_ms = measure(iterations, [&](size_t iter) {
+        double base = static_cast<double>(iter % 256);
+        for (int r = 0; r < rows; ++r) {
+            for (int c = 0; c < cols; ++c) {
+                mat_a.v(r, c) = base + r * cols + c;
+            }
+        }
+        do_not_optimize(mat_a.v(iter % rows, iter % cols).v);
+    });
+    sig_times.add_ms = measure(iterations, [&](size_t iter) {
+        int r = static_cast<int>(iter % rows);
+        int c = static_cast<int>(iter % cols);
+        mat_a.v(r, c) = static_cast<double>(iter + r + c);
+        mat_b.v(r, c) = static_cast<double>(iter - r - c);
+        for (int row = 0; row < rows; ++row) {
+            for (int col = 0; col < cols; ++col) {
+                mat_tmp.v(row, col) = mat_a.v(row, col) + mat_b.v(row, col);
+            }
+        }
+        do_not_optimize(mat_tmp.v(r, c).v);
+    });
+    sig_times.sub_ms = measure(iterations, [&](size_t iter) {
+        int r = static_cast<int>(iter % rows);
+        int c = static_cast<int>(iter % cols);
+        mat_a.v(r, c) = static_cast<double>(iter + r);
+        mat_b.v(r, c) = static_cast<double>(iter - c);
+        for (int row = 0; row < rows; ++row) {
+            for (int col = 0; col < cols; ++col) {
+                mat_tmp.v(row, col) = mat_a.v(row, col) - mat_b.v(row, col);
+            }
+        }
+        do_not_optimize(mat_tmp.v(r, c).v);
+    });
+    sig_times.mul_ms = measure(iterations, [&](size_t iter) {
+        int r = static_cast<int>(iter % rows);
+        int c = static_cast<int>(iter % cols);
+        mat_a.v(r, c) = static_cast<double>(iter + r);
+        mat_b.v(r, c) = static_cast<double>((c + 1));
+        for (int row = 0; row < rows; ++row) {
+            for (int col = 0; col < cols; ++col) {
+                mat_tmp.v(row, col) = mat_a.v(row, col) * mat_b.v(row, col);
+            }
+        }
+        do_not_optimize(mat_tmp.v(r, c).v);
+    });
+    sig_times.reset_ms = measure(iterations, [&](size_t) {
+        mat_a.reset();
+        do_not_optimize(mat_a.v(0, 0).v);
+    });
+
+    std::vector<double> std_mat_a(rows * cols, 0.0);
+    std::vector<double> std_mat_b(rows * cols, 0.0);
+    std::vector<double> std_mat_out(rows * cols, 0.0);
+
+    auto index = [&](int r, int c) { return r * cols + c; };
+
+    OperationTimings std_times;
+    std_times.assign_ms = measure(iterations, [&](size_t iter) {
+        double base = static_cast<double>(iter % 256);
+        for (int r = 0; r < rows; ++r) {
+            for (int c = 0; c < cols; ++c) {
+                std_mat_a[index(r, c)] = base + r * cols + c;
+            }
+        }
+        do_not_optimize(std_mat_a[index(iter % rows, iter % cols)]);
+    });
+    std_times.add_ms = measure(iterations, [&](size_t iter) {
+        int r = static_cast<int>(iter % rows);
+        int c = static_cast<int>(iter % cols);
+        std_mat_a[index(r, c)] = static_cast<double>(iter + r + c);
+        std_mat_b[index(r, c)] = static_cast<double>(iter - r - c);
+        for (int row = 0; row < rows; ++row) {
+            for (int col = 0; col < cols; ++col) {
+                std_mat_out[index(row, col)] = std_mat_a[index(row, col)] + std_mat_b[index(row, col)];
+            }
+        }
+        do_not_optimize(std_mat_out[index(r, c)]);
+    });
+    std_times.sub_ms = measure(iterations, [&](size_t iter) {
+        int r = static_cast<int>(iter % rows);
+        int c = static_cast<int>(iter % cols);
+        std_mat_a[index(r, c)] = static_cast<double>(iter + r);
+        std_mat_b[index(r, c)] = static_cast<double>(iter - c);
+        for (int row = 0; row < rows; ++row) {
+            for (int col = 0; col < cols; ++col) {
+                std_mat_out[index(row, col)] = std_mat_a[index(row, col)] - std_mat_b[index(row, col)];
+            }
+        }
+        do_not_optimize(std_mat_out[index(r, c)]);
+    });
+    std_times.mul_ms = measure(iterations, [&](size_t iter) {
+        int r = static_cast<int>(iter % rows);
+        int c = static_cast<int>(iter % cols);
+        std_mat_a[index(r, c)] = static_cast<double>(iter + r);
+        std_mat_b[index(r, c)] = static_cast<double>((c + 1));
+        for (int row = 0; row < rows; ++row) {
+            for (int col = 0; col < cols; ++col) {
+                std_mat_out[index(row, col)] = std_mat_a[index(row, col)] * std_mat_b[index(row, col)];
+            }
+        }
+        do_not_optimize(std_mat_out[index(r, c)]);
+    });
+    std_times.reset_ms = measure(iterations, [&](size_t) {
+        std::fill(std_mat_a.begin(), std_mat_a.end(), 0.0);
+        do_not_optimize(std_mat_a[0]);
+    });
+
+    return {sig_times, std_times, "matrix 64x64, 300 iterations"};
+}
+
+void print_section(const std::string& title, const ComparisonResult& result) {
+    std::cout << "\n== " << title << " (" << result.details << ") ==\n";
+    std::cout << std::setw(12) << "Operation" << std::setw(14) << "SIG (ms)"
+              << std::setw(14) << "STL (ms)" << std::setw(14) << "SIG/STL" << '\n';
+    std::cout << std::fixed << std::setprecision(3);
+    auto row = [&](const std::string& op, double sig_ms, double stl_ms) {
+        double ratio = stl_ms > 0.0 ? sig_ms / stl_ms : 0.0;
+        std::cout << std::setw(12) << op << std::setw(14) << sig_ms << std::setw(14)
+                  << stl_ms << std::setw(14) << ratio << '\n';
+    };
+    row("assign", result.sig.assign_ms, result.stl.assign_ms);
+    row("add", result.sig.add_ms, result.stl.add_ms);
+    row("sub", result.sig.sub_ms, result.stl.sub_ms);
+    row("mul", result.sig.mul_ms, result.stl.mul_ms);
+    row("reset", result.sig.reset_ms, result.stl.reset_ms);
+}
+
+} // namespace
+
+int main() {
+    auto scalar = benchmark_scalar();
+    auto vec = benchmark_vector();
+    auto mat = benchmark_matrix();
+
+    print_section("Scalar (sig)", scalar);
+    print_section("Vector (sa)", vec);
+    print_section("Matrix (sb)", mat);
+    return static_cast<int>(g_sink);
+}

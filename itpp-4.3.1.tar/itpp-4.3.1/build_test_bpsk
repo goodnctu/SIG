@@ -1,5 +1,5 @@
 cd /Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1
-/usr/bin/g++ -std=c++14 -O2 test_itpp_bpsk.cpp \
+/usr/bin/g++ -std=c++14 -O3 test_itpp_bpsk.cpp \
   -I"$PWD/itpp-install/include" \
   -L"$PWD/itpp-install/lib" -L/opt/homebrew/opt/fftw/lib \
   -litpp -lfftw3 -framework Accelerate \
