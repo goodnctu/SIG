@@ -136,5 +136,5 @@ double min_val(const fx_t& fx){
 // Class template explicit instantiation
 // ======================================================
 template class SIG::sig_fx<int>;
-template class SIG::sig_fx<double>;
+// template class SIG::sig_fx<double>; // Explicitly specialized in header
 template class SIG::sig_fx<unsigned int>;

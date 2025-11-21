@@ -1,3 +1,10 @@
 itpp-4.3.1.tar/itpp-4.3.1/build/*
 itpp-4.3.1.tar/itpp-4.3.1/itpp-install/*
 output_data/*
+sig_main_debug.dSYM/Contents/Resources/Relocations/aarch64/sig_main_debug.yml
+sig_main_debug.dSYM/Contents/Info.plist
+sig_main_debug.dSYM/Contents/Resources/DWARF/sig_main_debug
+itpp-4.3.1.tar/itpp-4.3.1/test_itpp_bpsk
+itpp-4.3.1.tar/itpp-4.3.1/test_stl_bpsk
+itpp-4.3.1.tar/itpp-4.3.1/test_itpp_bpsk
+itpp-4.3.1.tar/itpp-4.3.1/test_stl_bpsk

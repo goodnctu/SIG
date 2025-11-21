@@ -1,4 +1,5 @@
 #include "sig_vec.h"
+#include "quan_fxp/header/quan_fxp.h"
 
 #include <algorithm>
 #include <chrono>
@@ -16,6 +17,65 @@ void sig_perf();
 void sig_test_hd();
 
 namespace {
+
+QUAN g_quan;
+
+QZ_OBJ make_default_qz() {
+    const int total_bits = 9;   // matches SIG's fx_ settings (s9.4)
+    const int frac_bits = 4;
+    const int integer_bits = total_bits - frac_bits - 1; // exclude sign bit
+    return g_quan.set_qz(SIGNED, integer_bits, frac_bits, SYMSAT, ROUND, false);
+}
+
+struct QuantizationParams {
+    double scale{};
+    double inv_scale{};
+    long long max_int{};
+    long long min_int{};
+};
+
+QuantizationParams make_quant_params(const QZ_OBJ& qz) {
+    QuantizationParams params;
+    params.scale = std::pow(2.0, qz.fbw);
+    params.inv_scale = 1.0 / params.scale;
+    const int total_bits = qz.ibw + qz.fbw + (qz.sign_type == SIGNED ? 1 : 0);
+
+    if (qz.sign_type == SIGNED) {
+        params.max_int = (1LL << (total_bits - 1)) - 1;
+        if (qz.sat_type == ASYMSAT) {
+            params.min_int = -(1LL << (total_bits - 1));
+        } else {
+            params.min_int = -params.max_int;
+        }
+    } else {
+        params.max_int = (1LL << total_bits) - 1;
+        params.min_int = 0;
+    }
+
+    return params;
+}
+
+const QZ_OBJ g_scalar_qz = make_default_qz();
+const QuantizationParams g_quant_params = make_quant_params(g_scalar_qz);
+
+double apply_stl_quantization(double value) {
+    if (!g_scalar_qz.fxp_enb) {
+        return value;
+    }
+
+    double scaled = value * g_quant_params.scale;
+
+    double rounded = std::floor(scaled + 0.5);
+    long long quant_int = static_cast<long long>(rounded);
+
+    if (quant_int > g_quant_params.max_int) {
+        quant_int = g_quant_params.max_int;
+    } else if (quant_int < g_quant_params.min_int) {
+        quant_int = g_quant_params.min_int;
+    }
+
+    return static_cast<double>(quant_int) * g_quant_params.inv_scale;
+}
 
 volatile double g_sink = 0.0;
 
@@ -51,7 +111,7 @@ SIG::par_t make_scalar_par(const std::string& node_name) {
     SIG::par_t par = SIG::par_();
     par.name = SIG::name_("bench", node_name);
     par.dim = SIG::dim_();
-    par.fx = SIG::fx_(false, SIG::Signed, 1, 0, SIG::Sat, SIG::Rnd);
+    par.fx = SIG::fx_(true, SIG::Signed, 9, 4, SIG::Sat, SIG::Rnd);  // 開啟定點模擬: s9.4
     par.file = SIG::fi_(SIG::ff_off);
     return par;
 }
@@ -60,7 +120,7 @@ SIG::par_t make_vector_par(const std::string& node_name, int length) {
     SIG::par_t par = SIG::par_();
     par.name = SIG::name_("bench", node_name);
     par.dim = SIG::dim_(length);
-    par.fx = SIG::fx_(false, SIG::Signed, 1, 0, SIG::Sat, SIG::Rnd);
+    par.fx = SIG::fx_(true, SIG::Signed, 9, 4, SIG::Sat, SIG::Rnd);  // 開啟定點模擬: s9.4
     par.file = SIG::fi_(SIG::ff_off);
     return par;
 }
@@ -69,7 +129,7 @@ SIG::par_t make_matrix_par(const std::string& node_name, int rows, int cols) {
     SIG::par_t par = SIG::par_();
     par.name = SIG::name_("bench", node_name);
     par.dim = SIG::dim_(rows, cols);
-    par.fx = SIG::fx_(false, SIG::Signed, 1, 0, SIG::Sat, SIG::Rnd);
+    par.fx = SIG::fx_(true, SIG::Signed, 9, 4, SIG::Sat, SIG::Rnd);  // 開啟定點模擬: s9.4
     par.file = SIG::fi_(SIG::ff_off);
     return par;
 }
@@ -92,30 +152,30 @@ ComparisonResult benchmark_scalar() {
 
     OperationTimings sig_times;
     sig_times.assign_ms = measure(iterations, [&](size_t idx) {
-        sig_scalar = values_a[idx];
-        do_not_optimize(static_cast<double>(sig_scalar));
+        sig_scalar.v = values_a[idx];
+        do_not_optimize(sig_scalar.v.v);
     });
     sig_times.add_ms = measure(iterations, [&](size_t idx) {
         sig_a = values_a[idx];
         sig_b = values_b[idx];
-        double res = sig_a.v + sig_b.v;
-        do_not_optimize(res);
+        sig_scalar.v = sig_a.v + sig_b.v;
+        do_not_optimize(static_cast<double>(sig_scalar.v.v));
     });
     sig_times.sub_ms = measure(iterations, [&](size_t idx) {
         sig_a = values_a[idx];
         sig_b = values_b[idx];
-        double res = sig_a.v - sig_b.v;
-        do_not_optimize(res);
+        sig_scalar.v = sig_a.v - sig_b.v;
+        do_not_optimize(static_cast<double>(sig_scalar.v.v));
     });
     sig_times.mul_ms = measure(iterations, [&](size_t idx) {
         sig_a = values_a[idx];
         sig_b = values_b[idx];
-        double res = sig_a.v * sig_b.v;
-        do_not_optimize(res);
+        sig_scalar.v = sig_a.v * sig_b.v;
+        do_not_optimize(static_cast<double>(sig_scalar.v.v));
     });
     sig_times.reset_ms = measure(iterations, [&](size_t) {
         sig_scalar.reset();
-        do_not_optimize(static_cast<double>(sig_scalar));
+        do_not_optimize(static_cast<double>(sig_scalar.v.v));
     });
 
     double std_scalar = 0.0;
@@ -123,29 +183,29 @@ ComparisonResult benchmark_scalar() {
     double std_b = 0.0;
     OperationTimings std_times;
     std_times.assign_ms = measure(iterations, [&](size_t idx) {
-        std_scalar = values_a[idx];
+        std_scalar = apply_stl_quantization(values_a[idx]);
         do_not_optimize(std_scalar);
     });
     std_times.add_ms = measure(iterations, [&](size_t idx) {
-        std_a = values_a[idx];
-        std_b = values_b[idx];
-        double res = std_a + std_b;
+        std_a = apply_stl_quantization(values_a[idx]);
+        std_b = apply_stl_quantization(values_b[idx]);
+        double res = apply_stl_quantization(std_a + std_b);
         do_not_optimize(res);
     });
     std_times.sub_ms = measure(iterations, [&](size_t idx) {
-        std_a = values_a[idx];
-        std_b = values_b[idx];
-        double res = std_a - std_b;
+        std_a = apply_stl_quantization(values_a[idx]);
+        std_b = apply_stl_quantization(values_b[idx]);
+        double res = apply_stl_quantization(std_a - std_b);
         do_not_optimize(res);
     });
     std_times.mul_ms = measure(iterations, [&](size_t idx) {
-        std_a = values_a[idx];
-        std_b = values_b[idx];
-        double res = std_a * std_b;
+        std_a = apply_stl_quantization(values_a[idx]);
+        std_b = apply_stl_quantization(values_b[idx]);
+        double res = apply_stl_quantization(std_a * std_b);
         do_not_optimize(res);
     });
     std_times.reset_ms = measure(iterations, [&](size_t) {
-        std_scalar = 0.0;
+        std_scalar = apply_stl_quantization(0.0);
         do_not_optimize(std_scalar);
     });
 
@@ -211,39 +271,39 @@ ComparisonResult benchmark_vector() {
     std_times.assign_ms = measure(iterations, [&](size_t iter) {
         double base = static_cast<double>(iter % 1000);
         for (int idx = 0; idx < length; ++idx) {
-            std_vec_a[idx] = base + idx;
+            std_vec_a[idx] = apply_stl_quantization(base + idx);
         }
         do_not_optimize(std_vec_a[(iter + 7) % length]);
     });
     std_times.add_ms = measure(iterations, [&](size_t iter) {
         int idx = static_cast<int>(iter % length);
-        std_vec_a[idx] = static_cast<double>(idx + iter);
-        std_vec_b[idx] = static_cast<double>(idx - iter);
+        std_vec_a[idx] = apply_stl_quantization(static_cast<double>(idx + iter));
+        std_vec_b[idx] = apply_stl_quantization(static_cast<double>(idx - iter));
         for (int i = 0; i < length; ++i) {
-            std_vec_out[i] = std_vec_a[i] + std_vec_b[i];
+            std_vec_out[i] = apply_stl_quantization(std_vec_a[i] + std_vec_b[i]);
         }
         do_not_optimize(std_vec_out[(idx + 3) % length]);
     });
     std_times.sub_ms = measure(iterations, [&](size_t iter) {
         int idx = static_cast<int>(iter % length);
-        std_vec_a[idx] = static_cast<double>(idx + iter);
-        std_vec_b[idx] = static_cast<double>(iter * 0.5);
+        std_vec_a[idx] = apply_stl_quantization(static_cast<double>(idx + iter));
+        std_vec_b[idx] = apply_stl_quantization(static_cast<double>(iter * 0.5));
         for (int i = 0; i < length; ++i) {
-            std_vec_out[i] = std_vec_a[i] - std_vec_b[i];
+            std_vec_out[i] = apply_stl_quantization(std_vec_a[i] - std_vec_b[i]);
         }
         do_not_optimize(std_vec_out[(idx + 5) % length]);
     });
     std_times.mul_ms = measure(iterations, [&](size_t iter) {
         int idx = static_cast<int>(iter % length);
-        std_vec_a[idx] = static_cast<double>(idx + iter);
-        std_vec_b[idx] = static_cast<double>(idx + 1);
+        std_vec_a[idx] = apply_stl_quantization(static_cast<double>(idx + iter));
+        std_vec_b[idx] = apply_stl_quantization(static_cast<double>(idx + 1));
         for (int i = 0; i < length; ++i) {
-            std_vec_out[i] = std_vec_a[i] * std_vec_b[i];
+            std_vec_out[i] = apply_stl_quantization(std_vec_a[i] * std_vec_b[i]);
         }
         do_not_optimize(std_vec_out[(idx + 11) % length]);
     });
     std_times.reset_ms = measure(iterations, [&](size_t) {
-        std::fill(std_vec_a.begin(), std_vec_a.end(), 0.0);
+        std::fill(std_vec_a.begin(), std_vec_a.end(), apply_stl_quantization(0.0));
         do_not_optimize(std_vec_a[0]);
     });
 
@@ -324,7 +384,7 @@ ComparisonResult benchmark_matrix() {
         double base = static_cast<double>(iter % 256);
         for (int r = 0; r < rows; ++r) {
             for (int c = 0; c < cols; ++c) {
-                std_mat_a[index(r, c)] = base + r * cols + c;
+                std_mat_a[index(r, c)] = apply_stl_quantization(base + r * cols + c);
             }
         }
         do_not_optimize(std_mat_a[index(iter % rows, iter % cols)]);
@@ -332,11 +392,11 @@ ComparisonResult benchmark_matrix() {
     std_times.add_ms = measure(iterations, [&](size_t iter) {
         int r = static_cast<int>(iter % rows);
         int c = static_cast<int>(iter % cols);
-        std_mat_a[index(r, c)] = static_cast<double>(iter + r + c);
-        std_mat_b[index(r, c)] = static_cast<double>(iter - r - c);
+        std_mat_a[index(r, c)] = apply_stl_quantization(static_cast<double>(iter + r + c));
+        std_mat_b[index(r, c)] = apply_stl_quantization(static_cast<double>(iter - r - c));
         for (int row = 0; row < rows; ++row) {
             for (int col = 0; col < cols; ++col) {
-                std_mat_out[index(row, col)] = std_mat_a[index(row, col)] + std_mat_b[index(row, col)];
+                std_mat_out[index(row, col)] = apply_stl_quantization(std_mat_a[index(row, col)] + std_mat_b[index(row, col)]);
             }
         }
         do_not_optimize(std_mat_out[index(r, c)]);
@@ -344,11 +404,11 @@ ComparisonResult benchmark_matrix() {
     std_times.sub_ms = measure(iterations, [&](size_t iter) {
         int r = static_cast<int>(iter % rows);
         int c = static_cast<int>(iter % cols);
-        std_mat_a[index(r, c)] = static_cast<double>(iter + r);
-        std_mat_b[index(r, c)] = static_cast<double>(iter - c);
+        std_mat_a[index(r, c)] = apply_stl_quantization(static_cast<double>(iter + r));
+        std_mat_b[index(r, c)] = apply_stl_quantization(static_cast<double>(iter - c));
         for (int row = 0; row < rows; ++row) {
             for (int col = 0; col < cols; ++col) {
-                std_mat_out[index(row, col)] = std_mat_a[index(row, col)] - std_mat_b[index(row, col)];
+                std_mat_out[index(row, col)] = apply_stl_quantization(std_mat_a[index(row, col)] - std_mat_b[index(row, col)]);
             }
         }
         do_not_optimize(std_mat_out[index(r, c)]);
@@ -356,17 +416,17 @@ ComparisonResult benchmark_matrix() {
     std_times.mul_ms = measure(iterations, [&](size_t iter) {
         int r = static_cast<int>(iter % rows);
         int c = static_cast<int>(iter % cols);
-        std_mat_a[index(r, c)] = static_cast<double>(iter + r);
-        std_mat_b[index(r, c)] = static_cast<double>((c + 1));
+        std_mat_a[index(r, c)] = apply_stl_quantization(static_cast<double>(iter + r));
+        std_mat_b[index(r, c)] = apply_stl_quantization(static_cast<double>((c + 1)));
         for (int row = 0; row < rows; ++row) {
             for (int col = 0; col < cols; ++col) {
-                std_mat_out[index(row, col)] = std_mat_a[index(row, col)] * std_mat_b[index(row, col)];
+                std_mat_out[index(row, col)] = apply_stl_quantization(std_mat_a[index(row, col)] * std_mat_b[index(row, col)]);
             }
         }
         do_not_optimize(std_mat_out[index(r, c)]);
     });
     std_times.reset_ms = measure(iterations, [&](size_t) {
-        std::fill(std_mat_a.begin(), std_mat_a.end(), 0.0);
+        std::fill(std_mat_a.begin(), std_mat_a.end(), apply_stl_quantization(0.0));
         do_not_optimize(std_mat_a[0]);
     });
 

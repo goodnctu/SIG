@@ -172,7 +172,7 @@ void sig_test_hd(){
 void sig_perf(){
     std::cout << "Running SIG performance tests" << std::endl;
     using clock = std::chrono::steady_clock;
-    const int N = 2000000;
+    int N = 20000000;
 
     sa<double> sig_vec;
     bind_sx(sig_vec, "bench", dim_(N), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_off, w0));
@@ -201,4 +201,54 @@ void sig_perf(){
     std::cout << "std assign: " << std::chrono::duration<double, std::milli>(t3 - t2).count() << " ms\n";
     std::cout << "sig reset:  " << std::chrono::duration<double, std::milli>(t5 - t4).count() << " ms\n";
     std::cout << "std reset:  " << std::chrono::duration<double, std::milli>(t7 - t6).count() << " ms\n";
+
+    // add similar test for sa 
+    sa<double> sig_sa;
+    bind_sx(sig_sa, "bench", dim_(N), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_off, w0));
+    std::vector<double> std_sa(N);
+    auto t8 = clock::now();
+    for (int i = 0; i < N; ++i) sig_sa.v[i] = temp_rand[i];
+    auto t9 = clock::now();
+
+    auto t10 = clock::now();
+    for (int i = 0; i < N; ++i) std_sa[i] = temp_rand[i];
+    auto t11 = clock::now();
+
+    auto t12 = clock::now();
+    sig_sa.reset();
+    auto t13 = clock::now();
+
+    auto t14 = clock::now();
+    std::fill(std_sa.begin(), std_sa.end(), 0.0);
+    auto t15 = clock::now();
+
+    std::cout << "sig_sa assign: " << std::chrono::duration<double, std::milli>(t9 - t8).count() << " ms\n";
+    std::cout << "std_sa assign: " << std::chrono::duration<double, std::milli>(t11 - t10).count() << " ms\n";
+    std::cout << "sig_sa reset:  " << std::chrono::duration<double, std::milli>(t13 - t12).count() << " ms\n";
+    std::cout << "std_sa reset:  " << std::chrono::duration<double, std::milli>(t15 - t14).count() << " ms\n";
+
+    // add similar test for sb
+    sb<double> sig_sb;
+    N = 14000;
+    bind_sx(sig_sb, "bench", dim_(N, N), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_off, w0));
+    std::vector<double> std_sb(N, N);
+    auto t16 = clock::now();
+    for (int i = 0; i < N; ++i) sig_sb.v(i, i) = temp_rand[i];
+    auto t17 = clock::now();
+    auto t18 = clock::now();
+    for (int i = 0; i < N; ++i) std_sb[i] = temp_rand[i];
+    auto t19 = clock::now();
+    auto t20 = clock::now();
+    sig_sb.reset();
+    auto t21 = clock::now();
+    auto t22 = clock::now();
+    std::fill(std_sb.begin(), std_sb.end(), 0.0);
+    auto t23 = clock::now();
+
+    std::cout << "sig_sb assign: " << std::chrono::duration<double, std::milli>(t17 - t16).count() << " ms\n";
+    std::cout << "std_sb assign: " << std::chrono::duration<double, std::milli>(t19 - t18).count() << " ms\n";
+    std::cout << "sig_sb reset:  " << std::chrono::duration<double, std::milli>(t21 - t20).count() << " ms\n";
+    std::cout << "std_sb reset:  " << std::chrono::duration<double, std::milli>(t23 - t22).count() << " ms\n";
+
+
 }

@@ -49,6 +49,88 @@ public:
 };
 
 template<>
+class sig_fx<double> {
+    fx_t _ctrl;
+    itpp::Fix _fix; // Keep itpp::Fix for compatibility/fallback if needed, or just to store settings if relied upon. 
+                    // But for pure optimization we might not need it if we implement run() manually.
+    double _max_val;
+    double _min_val;
+    double _scale_factor;
+    double _inv_scale_factor;
+
+public:
+    bool en() { return _ctrl.en; }
+    void set(const fx_t& fx)
+    {
+        _ctrl = fx;
+        if (_ctrl.en) {
+            _fix.set(_ctrl.tb, to_emode(_ctrl.s), to_omode(_ctrl.o), to_qmode(_ctrl.q));
+            
+            // Pre-calculate optimization constants
+            _scale_factor = std::pow(2.0, _ctrl.fb);
+            _inv_scale_factor = 1.0 / _scale_factor;
+
+            if (_ctrl.s == Unsigned) {
+                _min_val = 0.0;
+                _max_val = (std::pow(2.0, _ctrl.tb) - 1.0) * _inv_scale_factor;
+            } else { // Signed
+                double max_int = std::pow(2.0, _ctrl.tb - 1);
+                _min_val = -max_int * _inv_scale_factor;
+                _max_val = (max_int - 1.0) * _inv_scale_factor;
+            }
+        }
+    }
+
+    void run(double& out, const double& in)
+    {
+        if (!_ctrl.en) {
+            out = in;
+            return;
+        }
+
+        // Optimized implementation for double
+        // 1. Scale
+        double scaled = in * _scale_factor;
+
+        // 2. Round/Quantize
+        double rounded;
+        if (_ctrl.q == Rnd) {
+            rounded = std::floor(scaled + 0.5);
+        } else if (_ctrl.q == Trun) {
+            rounded = std::floor(scaled);
+        } else if (_ctrl.q == Trun_Zero) {
+             rounded = (scaled >= 0) ? std::floor(scaled) : std::ceil(scaled);
+        } else {
+             // Fallback to IT++ for complex rounding modes not implemented
+             _fix.set(in, _ctrl.fb);
+             out = _fix.unfix();
+             return;
+        }
+
+        // 3. Saturate/Overflow
+        double final_val = rounded * _inv_scale_factor;
+
+        if (_ctrl.o == Sat) {
+            if (final_val > _max_val) out = _max_val;
+            else if (final_val < _min_val) out = _min_val;
+            else out = final_val;
+        } else {
+             // Fallback to IT++ for Wrap/SymS if needed, or implement Wrap
+             // For now, let's use IT++ for non-Sat to be safe and correct, 
+             // but you asked for Sat optimization.
+             if (final_val > _max_val || final_val < _min_val) {
+                 _fix.set(in, _ctrl.fb);
+                 out = _fix.unfix();
+             } else {
+                 out = final_val;
+             }
+        }
+    }
+
+    const fx_t& get_fx() const { return _ctrl; }
+};
+
+template<>
 class sig_fx<uint64_t>{
     fx_t _ctrl;
     uint64_t _fix_bitmap;
