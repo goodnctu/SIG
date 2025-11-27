@@ -1,115 +1,71 @@
 # Quick Start Guide - SIG Library
 
 ## Current Status
-✅ **Core library compiled successfully!**
+✅ Core scalar, vector, and matrix signal types compile and are exercised by the bundled tests and benchmarks. A lightweight fixed-point quantizer (`quan_fxp`) is integrated for comparing SIG's fixed-point pipeline against a pure STL implementation.
 
-The following components are ready to use:
-- JSON serialization/deserialization
-- Fixed-point arithmetic
-- File I/O operations
-- JSON list utilities
+The repository does **not** ship IT++ binaries; install or build IT++ locally and update the include/library paths in the build commands below.
 
 ## What Works
+- JSON serialization/deserialization (`sig_json*`)
+- Fixed-point arithmetic (`sig_fx`, `sig_op`)
+- Signal containers: scalar (`sig`), vector (`sa`), matrix (`sb`), and cube (`sc`)
+- JSON list utilities with complex type support
+- Fixed-point quantization helper (`quan_fxp`) and performance benchmarks
 
-### Compiled Object Files
-```
-sig_json.o        - JSON operations
-sig_fx.o          - Fixed-point arithmetic
-sig_file.o        - File I/O
-sig_json_list.o   - JSON list utilities
-```
+## Usage Example
 
-### Usage Example
-
-#### 1. Create a simple program using the core library:
-
+### 1. Quantize a scalar and serialize parameters
 ```cpp
-// test_core.cpp
 #include "sig_json.h"
 #include "sig_fx.h"
+#include "quan_fxp/header/quan_fxp.h"
 #include <iostream>
 
 int main() {
-    // Test fixed-point arithmetic
-    SIG::sig_fx<double> fxp;
-    SIG::fx_t config = SIG::fx_(true, SIG::Signed, 16, 8, SIG::Sat, SIG::Rnd);
-    fxp.set(config);
-    
+    // Configure SIG fixed-point control (s9.4 with saturation + rounding)
+    SIG::fx_t fx_cfg = SIG::fx_(true, SIG::Signed, 9, 4, SIG::Sat, SIG::Rnd);
+
+    // Quantize a value using the helper
+    QUAN quan;
+    QZ_OBJ qz = quan.set_qz(SIGNED, 4, 4, SYMSAT, ROUND, true);
     double input = 3.14159;
-    double output;
-    fxp.run(output, input);
-    
-    std::cout << "Input: " << input << std::endl;
-    std::cout << "Fixed-point output: " << output << std::endl;
-    
-    // Test JSON serialization
-    SIG::par_t params;
-    params.name = SIG::name_("test_module", "test_signal");
-    params.fx = config;
-    
+    double q_out = quan.quan(input, qz);
+
+    // Serialize parameters for inspection
+    SIG::par_t par = SIG::par_();
+    par.name = SIG::name_("demo", "scalar");
+    par.fx = fx_cfg;
+
     nlohmann::json j;
-    SIG::to_json(j, params);
-    std::cout << "JSON: " << j.dump(2) << std::endl;
-    
+    SIG::to_json(j, par);
+
+    std::cout << "Input:  " << input << "\n";
+    std::cout << "Quantized output: " << q_out << "\n";
+    std::cout << "Params JSON:\n" << j.dump(2) << std::endl;
     return 0;
 }
 ```
 
-#### 2. Compile and link:
-
+### 2. Compile and link
+Adjust the IT++ include/library paths to match your environment.
 ```bash
-g++ -std=c++17 test_core.cpp sig_json.o sig_fx.o sig_file.o sig_json_list.o \
-  -I. \
-  -I./itpp-4.3.1.tar/itpp-4.3.1/itpp-install/include \
-  -I./external/nlohmann_json/include \
-  -L./itpp-4.3.1.tar/itpp-4.3.1/build/itpp \
-  -litpp \
-  -Wl,-rpath,./itpp-4.3.1.tar/itpp-4.3.1/build/itpp \
-  -o test_core
+g++ -std=c++17 demo.cpp sig_json.cpp sig_fx.cpp sig_file.cpp sig_json_list.cpp \
+  sig_vec.cpp sig_list.cpp quan_fxp/cpp/quan_fxp.cpp \
+  -I. -I./external/nlohmann_json/include -I<path-to-itpp-include> \
+  -L<path-to-itpp-lib> -litpp -o demo
 ```
 
-#### 3. Run:
+### 3. Run
 ```bash
-./test_core
+./demo
 ```
-
-## What Doesn't Work Yet
-
-⚠️ **Avoid these until fixed:**
-- Signal array types (`sa<T>`, `sb<T>`, `sc<T>`)
-- Vector operations in `sig_vec.cpp`
-- Full test suite in `sig_test.cpp`
-
-These have architectural issues that require design changes.
 
 ## Build Commands
+- **Release build (macOS script):** `./build_sig_cmd_mac`
+- **Debug build (macOS script):** `./build_sig_cmd_mac_debug`
 
-### Recompile core library:
-```bash
-g++ -std=c++17 -c sig_json.cpp sig_fx.cpp sig_file.cpp sig_json_list.cpp \
-  -I. \
-  -I./itpp-4.3.1.tar/itpp-4.3.1/itpp-install/include \
-  -I./external/nlohmann_json/include
-```
+Both scripts compile the core SIG sources plus the quantization helper. Update the IT++ paths inside each script before running.
 
-### Check what's compiled:
-```bash
-ls -lh *.o
-```
-
-## Documentation
-
-- **BUILD_REPORT.md** - Complete compilation report
-- **CHANGES.md** - Detailed list of all changes made
-- **QUICK_START.md** - This file
-
-## Need Help?
-
-The core library is working. If you need the vector operations:
-1. Review the "Known Remaining Issues" section in BUILD_REPORT.md
-2. Implement the suggested architectural fixes
-3. Or work around them by using the core library directly
-
-## Success!
-
-🎉 You now have a working SIG library core on macOS!
+## Notes
+- Some demonstration code in `sig_test.cpp` remains commented until helper functions like `disp()` and additional operator overloads are implemented.
+- Performance exercises in `bench_perf.cpp` can be extended to cover more workloads after IT++ is available locally.
