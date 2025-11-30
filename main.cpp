@@ -341,6 +341,66 @@ public:
         return {Q, R};
     }
 
+    QR4x4Result decompose4(const Matrix4x4& A) {
+        Matrix4x4 R = A;
+        Matrix4x4 Qt{};
+        for (int r = 0; r < 4; ++r) {
+            for (int c = 0; c < 4; ++c) {
+                Qt(r, c) = (r == c) ? 1.0 : 0.0;
+            }
+        }
+
+        auto apply_rows = [](Matrix4x4& M, int i, int j, double c, double s, int col_start) {
+            for (int col = col_start; col < 4; ++col) {
+                double row_i = M(i, col);
+                double row_j = M(j, col);
+                M(i, col) = c * row_i + s * row_j;
+                M(j, col) = -s * row_i + c * row_j;
+            }
+        };
+
+        for (int col = 0; col < 4; ++col) {
+            for (int row = 3; row > col; --row) {
+                double x = R(col, col);
+                double y = R(row, col);
+                if (std::abs(x) < 1e-12 && std::abs(y) < 1e-12) {
+                    continue;
+                }
+                auto vec = cordic_.vectoring(x, y);
+                auto cs = cordic_.trig(vec.angle);
+                double c = cs.cosine;
+                double s = cs.sine;
+                double norm = std::hypot(c, s);
+                if (norm > 0.0) {
+                    c /= norm;
+                    s /= norm;
+                }
+                apply_rows(R, col, row, c, s, col);
+                apply_rows(Qt, col, row, c, s, 0);
+            }
+        }
+
+        Matrix4x4 Q{};
+        for (int r = 0; r < 4; ++r) {
+            for (int c = 0; c < 4; ++c) {
+                Q(r, c) = Qt(c, r);
+            }
+        }
+
+        for (int i = 0; i < 4; ++i) {
+            if (R(i, i) < 0.0) {
+                for (int col = i; col < 4; ++col) {
+                    R(i, col) = -R(i, col);
+                }
+                for (int row = 0; row < 4; ++row) {
+                    Q(row, i) = -Q(row, i);
+                }
+            }
+        }
+
+        return {Q, R};
+    }
+
 private:
     SigCordicEngine cordic_;
     SIG::sig_f c_;
@@ -705,6 +765,12 @@ struct QRSpeedResult {
     size_t iterations{};
 };
 
+struct QR4SpeedResult {
+    double sig_ms{};
+    double stl_ms{};
+    size_t matrices{};
+};
+
 Matrix2x2 make_identity_matrix() {
     return {1.0, 0.0, 0.0, 1.0};
 }
@@ -803,8 +869,38 @@ QRSpeedResult benchmark_qr_speed(size_t iterations) {
     return result;
 }
 
+QR4SpeedResult benchmark_qr4_speed(size_t matrices) {
+    std::mt19937 rng(8192);
+    std::uniform_real_distribution<double> value_dist(-5.0, 5.0);
+
+    std::vector<Matrix4x4> inputs(matrices);
+    for (size_t idx = 0; idx < matrices; ++idx) {
+        for (int r = 0; r < 4; ++r) {
+            for (int c = 0; c < 4; ++c) {
+                inputs[idx](r, c) = value_dist(rng);
+            }
+        }
+    }
+
+    SigQRProcessor sig_qr(kSigCordicIterations);
+
+    QR4SpeedResult result;
+    result.matrices = matrices;
+    result.sig_ms = measure(matrices, [&](size_t idx) {
+        auto qr = sig_qr.decompose4(inputs[idx]);
+        do_not_optimize(qr.R(3, 3) + qr.Q(0, 0));
+    });
+    result.stl_ms = measure(matrices, [&](size_t idx) {
+        auto qr = qr_decompose_4x4_stl(inputs[idx]);
+        do_not_optimize(qr.R(3, 3) + qr.Q(0, 0));
+    });
+
+    return result;
+}
+
 void print_cordic_qr_benchmarks(const CordicSpeedResult& cordic_speed,
-                                const QRSpeedResult& qr_speed) {
+                                const QRSpeedResult& qr_speed,
+                                const QR4SpeedResult& qr4_speed) {
     auto row = [](const std::string& label, double sig_ms, double stl_ms) {
         double ratio = stl_ms > 0.0 ? sig_ms / stl_ms : 0.0;
         std::cout << std::setw(12) << label
@@ -824,14 +920,21 @@ void print_cordic_qr_benchmarks(const CordicSpeedResult& cordic_speed,
     std::cout << std::setw(12) << "Operation" << std::setw(14) << "SIG (ms)"
               << std::setw(14) << "STL (ms)" << std::setw(14) << "SIG/STL" << '\n';
     row("qr_decomp", qr_speed.sig_ms, qr_speed.stl_ms);
+
+    std::cout << "\n== QR 4x4 Benchmarks (" << qr4_speed.matrices << " matrices) ==\n";
+    std::cout << std::setw(12) << "Operation" << std::setw(14) << "SIG (ms)"
+              << std::setw(14) << "STL (ms)" << std::setw(14) << "SIG/STL" << '\n';
+    row("qr4_decomp", qr4_speed.sig_ms, qr4_speed.stl_ms);
 }
 
 void run_cordic_qr_benchmarks() {
     const size_t cordic_iters = 200'000;
     const size_t qr_iters = 100'000;
+    const size_t qr4_iters = 50'000;
     auto cordic_speed = benchmark_cordic_speed(cordic_iters);
     auto qr_speed = benchmark_qr_speed(qr_iters);
-    print_cordic_qr_benchmarks(cordic_speed, qr_speed);
+    auto qr4_speed = benchmark_qr4_speed(qr4_iters);
+    print_cordic_qr_benchmarks(cordic_speed, qr_speed, qr4_speed);
 }
 
 void run_benchmarks() {
@@ -856,6 +959,7 @@ int main()
 
     run_cordic_tests(verbose_cordic);
     run_qr2x2_tests(verbose_qr);
+    run_qr4x4_tests(verbose_qr);
     if (enable_new_bench) {
         run_cordic_qr_benchmarks();
     }
