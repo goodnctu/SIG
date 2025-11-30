@@ -1,1 +1,3 @@
-g++ -std=c++17 main.cpp sig_test.cpp sig_vec.cpp sig_list.cpp sig_json_list.cpp sig_file.cpp sig_fx.cpp sig_json.cpp -ID:\2025\SIG -ID:\2025\SIG\itpp -ID:\2025\SIG\itpp\build -ID:\2025\SIG\external\nlohmann_json\include -LD:\2025\SIG\itpp\build\itpp -litpp
+g++ -std=c++17 main.cpp sig_test.cpp sig_vec.cpp sig_list.cpp sig_json_list.cpp sig_file.cpp sig_fx.cpp sig_json.cpp \
+  cordic.cpp qr2x2.cpp \
+  -ID:\2025\SIG -ID:\2025\SIG\itpp -ID:\2025\SIG\itpp\build -ID:\2025\SIG\external\nlohmann_json\include -LD:\2025\SIG\itpp\build\itpp -litpp

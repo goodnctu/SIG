@@ -1,10 +1,16 @@
 #include "sig_vec.h"
 #include "quan_fxp/header/quan_fxp.h"
+#include "cordic.h"
+#include "qr2x2.h"
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <cctype>
 #include <iomanip>
 #include <iostream>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -105,6 +111,196 @@ struct ComparisonResult {
     OperationTimings sig;
     OperationTimings stl;
     std::string details;
+};
+
+bool env_flag_enabled(const char* name, bool default_value = false) {
+    const char* value = std::getenv(name);
+    if (!value) {
+        return default_value;
+    }
+    std::string normalized(value);
+    std::transform(normalized.begin(), normalized.end(), normalized.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    if (normalized.empty()) {
+        return true;
+    }
+    if (normalized == "0" || normalized == "false" || normalized == "off" || normalized == "no") {
+        return false;
+    }
+    return true;
+}
+
+constexpr double kPiApprox = 3.14159265358979323846;
+constexpr int kSigCordicIterations = 18;
+constexpr int kSigCordicTotalBits = 21;
+constexpr int kSigCordicFracBits = 12;
+
+SIG::par_t make_sig_precise_scalar_par(const std::string& module, const std::string& node) {
+    SIG::par_t par = SIG::par_();
+    par.name = SIG::name_(module, node);
+    par.dim = SIG::dim_();
+    par.fx = SIG::fx_(true, SIG::Signed, kSigCordicTotalBits, kSigCordicFracBits, SIG::Sat, SIG::Rnd);
+    par.file = SIG::fi_(SIG::ff_off);
+    return par;
+}
+
+std::vector<double> build_cordic_atan_table(int iterations) {
+    std::vector<double> table(iterations);
+    for (int i = 0; i < iterations; ++i) {
+        table[i] = std::atan(std::ldexp(1.0, -i));
+    }
+    return table;
+}
+
+double build_cordic_inverse_gain(int iterations) {
+    double gain = 1.0;
+    for (int i = 0; i < iterations; ++i) {
+        double value = std::ldexp(1.0, -i);
+        gain *= std::sqrt(1.0 + value * value);
+    }
+    return 1.0 / gain;
+}
+
+struct SigCordicVectoringResult {
+    double magnitude{};
+    double angle{};
+};
+
+struct SigCordicTrigResult {
+    double cosine{};
+    double sine{};
+};
+
+class SigCordicEngine {
+public:
+    explicit SigCordicEngine(int iterations)
+        : iterations_(iterations),
+          atan_table_(build_cordic_atan_table(iterations)),
+          inverse_gain_(build_cordic_inverse_gain(iterations)) {
+        x_.set(make_sig_precise_scalar_par("sigcordic", "x"));
+        y_.set(make_sig_precise_scalar_par("sigcordic", "y"));
+        z_.set(make_sig_precise_scalar_par("sigcordic", "z"));
+    }
+
+    SigCordicVectoringResult vectoring(double x_in, double y_in) {
+        x_ = x_in;
+        y_ = y_in;
+        double angle_adjust = 0.0;
+        if (x_in < 0.0) {
+            if (y_in >= 0.0) {
+                double tmp = x_in;
+                x_in = y_in;
+                y_in = -tmp;
+                angle_adjust = kPiApprox / 2.0;
+            } else {
+                double tmp = x_in;
+                x_in = -y_in;
+                y_in = tmp;
+                angle_adjust = -kPiApprox / 2.0;
+            }
+            x_ = x_in;
+            y_ = y_in;
+        }
+        z_ = angle_adjust;
+
+        for (int i = 0; i < iterations_; ++i) {
+            double sigma = (y_.v.v >= 0.0) ? -1.0 : 1.0;
+            double x_prev = x_.v.v;
+            double y_prev = y_.v.v;
+            double shift = std::ldexp(1.0, -i);
+            double x_new = x_prev - sigma * y_prev * shift;
+            double y_new = y_prev + sigma * x_prev * shift;
+            double z_new = z_.v.v - sigma * atan_table_[i];
+            x_ = x_new;
+            y_ = y_new;
+            z_ = z_new;
+        }
+
+        double magnitude = std::abs(x_.v.v) * inverse_gain_;
+        return {magnitude, z_.v.v};
+    }
+
+    SigCordicTrigResult trig(double angle) {
+        const double half_pi = kPiApprox / 2.0;
+        double x = inverse_gain_;
+        double y = 0.0;
+        double adjusted = angle;
+        while (adjusted > half_pi) {
+            adjusted -= half_pi;
+            double tmp = x;
+            x = -y;
+            y = tmp;
+        }
+        while (adjusted < -half_pi) {
+            adjusted += half_pi;
+            double tmp = x;
+            x = y;
+            y = -tmp;
+        }
+
+        x_ = x;
+        y_ = y;
+        z_ = adjusted;
+
+        for (int i = 0; i < iterations_; ++i) {
+            double sigma = (z_.v.v >= 0.0) ? 1.0 : -1.0;
+            double x_prev = x_.v.v;
+            double y_prev = y_.v.v;
+            double shift = std::ldexp(1.0, -i);
+            double x_new = x_prev - sigma * y_prev * shift;
+            double y_new = y_prev + sigma * x_prev * shift;
+            double z_new = z_.v.v - sigma * atan_table_[i];
+            x_ = x_new;
+            y_ = y_new;
+            z_ = z_new;
+        }
+
+        return {x_.v.v, y_.v.v};
+    }
+
+    int iterations() const { return iterations_; }
+
+private:
+    int iterations_;
+    std::vector<double> atan_table_;
+    double inverse_gain_;
+    SIG::sig_f x_;
+    SIG::sig_f y_;
+    SIG::sig_f z_;
+};
+
+class SigQRProcessor {
+public:
+    explicit SigQRProcessor(int iterations) : cordic_(iterations) {
+        c_.set(make_sig_precise_scalar_par("sigqr", "c"));
+        s_.set(make_sig_precise_scalar_par("sigqr", "s"));
+        tmp_.set(make_sig_precise_scalar_par("sigqr", "tmp"));
+    }
+
+    QR2x2Result decompose(const Matrix2x2& A) {
+        auto vec = cordic_.vectoring(A.a00, A.a10);
+        auto cs = cordic_.trig(vec.angle);
+        c_ = cs.cosine;
+        s_ = cs.sine;
+        tmp_ = vec.magnitude;
+
+        Matrix2x2 Q{c_.v.v, -s_.v.v, s_.v.v, c_.v.v};
+        Matrix2x2 R{};
+        R.a00 = tmp_.v.v;
+
+        tmp_ = c_.v.v * A.a01 - s_.v.v * A.a11;
+        R.a01 = tmp_.v.v;
+        R.a10 = 0.0;
+        tmp_ = s_.v.v * A.a01 + c_.v.v * A.a11;
+        R.a11 = tmp_.v.v;
+        return {Q, R};
+    }
+
+private:
+    SigCordicEngine cordic_;
+    SIG::sig_f c_;
+    SIG::sig_f s_;
+    SIG::sig_f tmp_;
 };
 
 SIG::par_t make_scalar_par(const std::string& node_name) {
@@ -450,6 +646,149 @@ void print_section(const std::string& title, const ComparisonResult& result) {
     row("reset", result.sig.reset_ms, result.stl.reset_ms);
 }
 
+struct CordicSpeedResult {
+    double sig_vector_ms{};
+    double stl_vector_ms{};
+    double sig_trig_ms{};
+    double stl_trig_ms{};
+    size_t iterations{};
+};
+
+struct QRSpeedResult {
+    double sig_ms{};
+    double stl_ms{};
+    size_t iterations{};
+};
+
+Matrix2x2 make_identity_matrix() {
+    return {1.0, 0.0, 0.0, 1.0};
+}
+
+QR2x2Result qr_decompose_2x2_stl(const Matrix2x2& A) {
+    Matrix2x2 Q = make_identity_matrix();
+    Matrix2x2 R = A;
+
+    double x = apply_stl_quantization(A.a00);
+    double y = apply_stl_quantization(A.a10);
+    double r = std::hypot(x, y);
+    if (std::abs(r) < 1e-12) {
+        return {Q, R};
+    }
+
+    double c = apply_stl_quantization(x / r);
+    double s = apply_stl_quantization(y / r);
+    Q = {c, -s, s, c};
+
+    R.a00 = apply_stl_quantization(r);
+    R.a01 = apply_stl_quantization(c * A.a01 - s * A.a11);
+    R.a10 = 0.0;
+    R.a11 = apply_stl_quantization(s * A.a01 + c * A.a11);
+    return {Q, R};
+}
+
+CordicSpeedResult benchmark_cordic_speed(size_t iterations) {
+    std::mt19937 rng(2025);
+    std::uniform_real_distribution<double> value_dist(-4.0, 4.0);
+    std::uniform_real_distribution<double> angle_dist(-kPiApprox, kPiApprox);
+
+    std::vector<double> xs(iterations);
+    std::vector<double> ys(iterations);
+    std::vector<double> angles(iterations);
+    for (size_t i = 0; i < iterations; ++i) {
+        xs[i] = value_dist(rng);
+        ys[i] = value_dist(rng);
+        angles[i] = angle_dist(rng);
+    }
+
+    SigCordicEngine sig_engine(kSigCordicIterations);
+
+    CordicSpeedResult result;
+    result.iterations = iterations;
+    result.sig_vector_ms = measure(iterations, [&](size_t idx) {
+        auto vec_res = sig_engine.vectoring(xs[idx], ys[idx]);
+        do_not_optimize(vec_res.magnitude + vec_res.angle);
+    });
+    result.stl_vector_ms = measure(iterations, [&](size_t idx) {
+        double x = apply_stl_quantization(xs[idx]);
+        double y = apply_stl_quantization(ys[idx]);
+        double mag = apply_stl_quantization(std::hypot(x, y));
+        double angle = apply_stl_quantization(std::atan2(y, x));
+        do_not_optimize(mag + angle);
+    });
+
+    result.sig_trig_ms = measure(iterations, [&](size_t idx) {
+        auto trig_res = sig_engine.trig(angles[idx]);
+        do_not_optimize(trig_res.cosine + trig_res.sine);
+    });
+    result.stl_trig_ms = measure(iterations, [&](size_t idx) {
+        double angle = apply_stl_quantization(angles[idx]);
+        double c = apply_stl_quantization(std::cos(angle));
+        double s = apply_stl_quantization(std::sin(angle));
+        do_not_optimize(c + s);
+    });
+
+    return result;
+}
+
+QRSpeedResult benchmark_qr_speed(size_t iterations) {
+    std::mt19937 rng(4096);
+    std::uniform_real_distribution<double> value_dist(-6.0, 6.0);
+
+    std::vector<Matrix2x2> matrices(iterations);
+    for (size_t i = 0; i < iterations; ++i) {
+        matrices[i] = {
+            value_dist(rng), value_dist(rng),
+            value_dist(rng), value_dist(rng)
+        };
+    }
+
+    SigQRProcessor sig_qr(kSigCordicIterations);
+
+    QRSpeedResult result;
+    result.iterations = iterations;
+    result.sig_ms = measure(iterations, [&](size_t idx) {
+        auto qr = sig_qr.decompose(matrices[idx]);
+        do_not_optimize(qr.R.a11 + qr.Q.a01);
+    });
+    result.stl_ms = measure(iterations, [&](size_t idx) {
+        auto qr = qr_decompose_2x2_stl(matrices[idx]);
+        do_not_optimize(qr.R.a11 + qr.Q.a01);
+    });
+
+    return result;
+}
+
+void print_cordic_qr_benchmarks(const CordicSpeedResult& cordic_speed,
+                                const QRSpeedResult& qr_speed) {
+    auto row = [](const std::string& label, double sig_ms, double stl_ms) {
+        double ratio = stl_ms > 0.0 ? sig_ms / stl_ms : 0.0;
+        std::cout << std::setw(12) << label
+                  << std::setw(14) << sig_ms
+                  << std::setw(14) << stl_ms
+                  << std::setw(14) << ratio << '\n';
+    };
+
+    std::cout << "\n== Cordic Benchmarks (" << cordic_speed.iterations << " iterations) ==\n";
+    std::cout << std::setw(12) << "Operation" << std::setw(14) << "SIG (ms)"
+              << std::setw(14) << "STL (ms)" << std::setw(14) << "SIG/STL" << '\n';
+    std::cout << std::fixed << std::setprecision(3);
+    row("vectoring", cordic_speed.sig_vector_ms, cordic_speed.stl_vector_ms);
+    row("trig", cordic_speed.sig_trig_ms, cordic_speed.stl_trig_ms);
+
+    std::cout << "\n== QR 2x2 Benchmarks (" << qr_speed.iterations << " matrices) ==\n";
+    std::cout << std::setw(12) << "Operation" << std::setw(14) << "SIG (ms)"
+              << std::setw(14) << "STL (ms)" << std::setw(14) << "SIG/STL" << '\n';
+    row("qr_decomp", qr_speed.sig_ms, qr_speed.stl_ms);
+}
+
+void run_cordic_qr_benchmarks() {
+    const size_t cordic_iters = 200'000;
+    const size_t qr_iters = 100'000;
+    auto cordic_speed = benchmark_cordic_speed(cordic_iters);
+    auto qr_speed = benchmark_qr_speed(qr_iters);
+    print_cordic_qr_benchmarks(cordic_speed, qr_speed);
+}
+
 void run_benchmarks() {
     auto scalar = benchmark_scalar();
     auto vec = benchmark_vector();
@@ -465,6 +804,16 @@ void run_benchmarks() {
 int main()
 {
     std::cout << "Running SIG tests" << std::endl;
+
+    const bool verbose_cordic = env_flag_enabled("SIG_VERBOSE_CORDIC");
+    const bool verbose_qr = env_flag_enabled("SIG_VERBOSE_QR");
+    const bool enable_new_bench = env_flag_enabled("SIG_ENABLE_CORDIC_QR_BENCH", true);
+
+    run_cordic_tests(verbose_cordic);
+    run_qr2x2_tests(verbose_qr);
+    if (enable_new_bench) {
+        run_cordic_qr_benchmarks();
+    }
 
     //sig_test_size();
     //sig_test_op();
@@ -505,8 +854,8 @@ int main()
     
     std::cout << "Input: " << vec_in << std::endl;
     std::cout << "Output: " << vec_out << std::endl; // 應該會看到一堆 12
-    sig_perf();
-    run_benchmarks();
+    //sig_perf();
+    //run_benchmarks();
     std::cout << "Completed SIG tests" << std::endl;
     return 0;
 }
