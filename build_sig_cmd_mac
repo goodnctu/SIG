@@ -1,4 +1,11 @@
 #!/bin/bash
+
+SIG_USE_ITPP="${SIG_USE_ITPP_SIG_FX_DOUBLE:-0}"
+EXTRA_DEFINES=""
+if [ "$SIG_USE_ITPP" != "0" ]; then
+  EXTRA_DEFINES="-DSIG_USE_ITPP_SIG_FX_DOUBLE=1"
+fi
+
 g++ -std=c++17 -O3 main.cpp sig_test.cpp sig_vec.cpp sig_list.cpp sig_json_list.cpp sig_file.cpp sig_fx.cpp sig_json.cpp \
   cordic.cpp qr2x2.cpp \
   quan_fxp/cpp/quan_fxp.cpp \
@@ -8,4 +15,5 @@ g++ -std=c++17 -O3 main.cpp sig_test.cpp sig_vec.cpp sig_list.cpp sig_json_list.
   -L/Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1/build/itpp \
   -litpp \
   -Wl,-rpath,/Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG/itpp-4.3.1.tar/itpp-4.3.1/build/itpp \
+  $EXTRA_DEFINES \
   -o sig_main

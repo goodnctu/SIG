@@ -176,83 +176,117 @@ public:
     explicit SigCordicEngine(int iterations)
         : iterations_(iterations),
           atan_table_(build_cordic_atan_table(iterations)),
-          inverse_gain_(build_cordic_inverse_gain(iterations)) {
+          inverse_gain_double_(build_cordic_inverse_gain(iterations)) {
         x_.set(make_sig_precise_scalar_par("sigcordic", "x"));
         y_.set(make_sig_precise_scalar_par("sigcordic", "y"));
         z_.set(make_sig_precise_scalar_par("sigcordic", "z"));
+        sigma_.set(make_sig_precise_scalar_par("sigcordic", "sigma"));
+        shift_.set(make_sig_precise_scalar_par("sigcordic", "shift"));
+        temp1_.set(make_sig_precise_scalar_par("sigcordic", "temp1"));
+        temp2_.set(make_sig_precise_scalar_par("sigcordic", "temp2"));
+        temp3_.set(make_sig_precise_scalar_par("sigcordic", "temp3"));
+        angle_temp_.set(make_sig_precise_scalar_par("sigcordic", "angle_tmp"));
+        magnitude_.set(make_sig_precise_scalar_par("sigcordic", "magnitude"));
+        inverse_gain_.set(make_sig_precise_scalar_par("sigcordic", "inverse_gain"));
+        x_prev_.set(make_sig_precise_scalar_par("sigcordic", "x_prev"));
+        y_prev_.set(make_sig_precise_scalar_par("sigcordic", "y_prev"));
+        atan_value_.set(make_sig_precise_scalar_par("sigcordic", "atan_val"));
+        inverse_gain_ = inverse_gain_double_;
     }
 
     SigCordicVectoringResult vectoring(double x_in, double y_in) {
         x_ = x_in;
         y_ = y_in;
-        double angle_adjust = 0.0;
+        angle_temp_ = 0.0;
         if (x_in < 0.0) {
             if (y_in >= 0.0) {
-                double tmp = x_in;
-                x_in = y_in;
-                y_in = -tmp;
-                angle_adjust = kPiApprox / 2.0;
+                temp1_ = y_in;
+                temp2_ = -x_in;
+                x_ = temp1_.v.v;
+                y_ = temp2_.v.v;
+                angle_temp_ = kPiApprox / 2.0;
             } else {
-                double tmp = x_in;
-                x_in = -y_in;
-                y_in = tmp;
-                angle_adjust = -kPiApprox / 2.0;
+                temp1_ = -y_in;
+                temp2_ = x_in;
+                x_ = temp1_.v.v;
+                y_ = temp2_.v.v;
+                angle_temp_ = -kPiApprox / 2.0;
             }
-            x_ = x_in;
-            y_ = y_in;
         }
-        z_ = angle_adjust;
+        z_ = angle_temp_.v.v;
 
         for (int i = 0; i < iterations_; ++i) {
-            double sigma = (y_.v.v >= 0.0) ? -1.0 : 1.0;
-            double x_prev = x_.v.v;
-            double y_prev = y_.v.v;
-            double shift = std::ldexp(1.0, -i);
-            double x_new = x_prev - sigma * y_prev * shift;
-            double y_new = y_prev + sigma * x_prev * shift;
-            double z_new = z_.v.v - sigma * atan_table_[i];
-            x_ = x_new;
-            y_ = y_new;
-            z_ = z_new;
+            sigma_ = (y_.v.v >= 0.0) ? -1.0 : 1.0;
+            x_prev_ = x_.v.v;
+            y_prev_ = y_.v.v;
+            shift_ = std::ldexp(1.0, -i);
+
+            temp1_ = sigma_.v * y_prev_.v;
+            temp1_ = temp1_.v * shift_.v;
+            temp2_ = x_prev_.v - temp1_.v;
+            x_ = temp2_.v.v;
+
+            temp1_ = sigma_.v * x_prev_.v;
+            temp1_ = temp1_.v * shift_.v;
+            temp2_ = y_prev_.v + temp1_.v;
+            y_ = temp2_.v.v;
+
+            atan_value_ = atan_table_[i];
+            temp1_ = sigma_.v * atan_value_.v;
+            temp2_ = z_.v - temp1_.v;
+            z_ = temp2_.v.v;
         }
 
-        double magnitude = std::abs(x_.v.v) * inverse_gain_;
-        return {magnitude, z_.v.v};
+        magnitude_ = x_.v.v;
+        if (magnitude_.v.v < 0.0) {
+            magnitude_ = -magnitude_.v.v;
+        }
+        temp1_ = magnitude_.v * inverse_gain_.v;
+        magnitude_ = temp1_.v.v;
+        return {magnitude_.v.v, z_.v.v};
     }
 
     SigCordicTrigResult trig(double angle) {
         const double half_pi = kPiApprox / 2.0;
-        double x = inverse_gain_;
-        double y = 0.0;
-        double adjusted = angle;
-        while (adjusted > half_pi) {
-            adjusted -= half_pi;
-            double tmp = x;
-            x = -y;
-            y = tmp;
+        angle_temp_ = angle;
+        x_ = inverse_gain_.v.v;
+        y_ = 0.0;
+        while (angle_temp_.v.v > half_pi) {
+            angle_temp_ = angle_temp_.v.v - half_pi;
+            temp1_ = -y_.v.v;
+            temp2_ = x_.v.v;
+            x_ = temp1_.v.v;
+            y_ = temp2_.v.v;
         }
-        while (adjusted < -half_pi) {
-            adjusted += half_pi;
-            double tmp = x;
-            x = y;
-            y = -tmp;
+        while (angle_temp_.v.v < -half_pi) {
+            angle_temp_ = angle_temp_.v.v + half_pi;
+            temp1_ = y_.v.v;
+            temp2_ = -x_.v.v;
+            x_ = temp1_.v.v;
+            y_ = temp2_.v.v;
         }
-
-        x_ = x;
-        y_ = y;
-        z_ = adjusted;
+        z_ = angle_temp_.v.v;
 
         for (int i = 0; i < iterations_; ++i) {
-            double sigma = (z_.v.v >= 0.0) ? 1.0 : -1.0;
-            double x_prev = x_.v.v;
-            double y_prev = y_.v.v;
-            double shift = std::ldexp(1.0, -i);
-            double x_new = x_prev - sigma * y_prev * shift;
-            double y_new = y_prev + sigma * x_prev * shift;
-            double z_new = z_.v.v - sigma * atan_table_[i];
-            x_ = x_new;
-            y_ = y_new;
-            z_ = z_new;
+            sigma_ = (z_.v.v >= 0.0) ? 1.0 : -1.0;
+            x_prev_ = x_.v.v;
+            y_prev_ = y_.v.v;
+            shift_ = std::ldexp(1.0, -i);
+
+            temp1_ = sigma_.v * y_prev_.v;
+            temp1_ = temp1_.v * shift_.v;
+            temp2_ = x_prev_.v - temp1_.v;
+            x_ = temp2_.v.v;
+
+            temp1_ = sigma_.v * x_prev_.v;
+            temp1_ = temp1_.v * shift_.v;
+            temp2_ = y_prev_.v + temp1_.v;
+            y_ = temp2_.v.v;
+
+            atan_value_ = atan_table_[i];
+            temp1_ = sigma_.v * atan_value_.v;
+            temp2_ = z_.v - temp1_.v;
+            z_ = temp2_.v.v;
         }
 
         return {x_.v.v, y_.v.v};
@@ -263,10 +297,21 @@ public:
 private:
     int iterations_;
     std::vector<double> atan_table_;
-    double inverse_gain_;
+    double inverse_gain_double_;
     SIG::sig_f x_;
     SIG::sig_f y_;
     SIG::sig_f z_;
+    SIG::sig_f sigma_;
+    SIG::sig_f shift_;
+    SIG::sig_f temp1_;
+    SIG::sig_f temp2_;
+    SIG::sig_f temp3_;
+    SIG::sig_f angle_temp_;
+    SIG::sig_f magnitude_;
+    SIG::sig_f inverse_gain_;
+    SIG::sig_f x_prev_;
+    SIG::sig_f y_prev_;
+    SIG::sig_f atan_value_;
 };
 
 class SigQRProcessor {
