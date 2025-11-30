@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <complex>
 #include <cstdlib>
 #include <cctype>
 #include <iomanip>
@@ -81,6 +82,10 @@ double apply_stl_quantization(double value) {
     }
 
     return static_cast<double>(quant_int) * g_quant_params.inv_scale;
+}
+
+std::complex<double> apply_stl_complex_quantization(const std::complex<double>& value) {
+    return {apply_stl_quantization(value.real()), apply_stl_quantization(value.imag())};
 }
 
 volatile double g_sink = 0.0;
@@ -407,6 +412,32 @@ private:
     SIG::sig_f s_;
     SIG::sig_f tmp_;
 };
+
+void complex_fir_sig(SIG::sa_c& output, const SIG::sa_c& input, const SIG::sa_c& taps) {
+    int length = static_cast<int>(input.v.size());
+    int tap_len = static_cast<int>(taps.v.size());
+    for (int n = 0; n < length; ++n) {
+        std::complex<double> acc{0.0, 0.0};
+        for (int k = 0; k < tap_len && n - k >= 0; ++k) {
+            acc += input.v[n - k].v * taps.v[k].v;
+        }
+        output.v[n] = acc;
+    }
+}
+
+void complex_fir_stl(std::vector<std::complex<double>>& output,
+                     const std::vector<std::complex<double>>& input,
+                     const std::vector<std::complex<double>>& taps) {
+    int length = static_cast<int>(input.size());
+    int tap_len = static_cast<int>(taps.size());
+    for (int n = 0; n < length; ++n) {
+        std::complex<double> acc{0.0, 0.0};
+        for (int k = 0; k < tap_len && n - k >= 0; ++k) {
+            acc += input[n - k] * taps[k];
+        }
+        output[n] = apply_stl_complex_quantization(acc);
+    }
+}
 
 SIG::par_t make_scalar_par(const std::string& node_name) {
     SIG::par_t par = SIG::par_();
@@ -771,6 +802,20 @@ struct QR4SpeedResult {
     size_t matrices{};
 };
 
+struct ComplexMulBenchResult {
+    double sig_ms{};
+    double stl_ms{};
+    size_t operations{};
+};
+
+struct ComplexFIRBenchResult {
+    double sig_ms{};
+    double stl_ms{};
+    size_t sequences{};
+    size_t length{};
+    size_t taps{};
+};
+
 Matrix2x2 make_identity_matrix() {
     return {1.0, 0.0, 0.0, 1.0};
 }
@@ -937,6 +982,241 @@ void run_cordic_qr_benchmarks() {
     print_cordic_qr_benchmarks(cordic_speed, qr_speed, qr4_speed);
 }
 
+void run_complex_mul_tests(bool verbose) {
+    struct Case {
+        std::complex<double> a;
+        std::complex<double> b;
+    };
+    const std::vector<Case> tests = {
+        {{1.25, -0.75}, {0.5, 0.25}},
+        {{-2.5, 1.0}, {1.1, -3.3}},
+        {{0.0, 0.0}, {4.0, -2.0}},
+        {{3.0, 2.0}, {-1.0, 0.5}},
+        {{-0.125, 0.875}, {-0.875, -0.125}},
+    };
+
+    SIG::sig_c sig_a;
+    sig_a.set(make_scalar_par("complex_mul_a"));
+    SIG::sig_c sig_b;
+    sig_b.set(make_scalar_par("complex_mul_b"));
+    SIG::sig_c sig_out;
+    sig_out.set(make_scalar_par("complex_mul_out"));
+
+    const double tol = 2e-1;
+    for (const auto& tc : tests) {
+        sig_a.v = tc.a;
+        sig_b.v = tc.b;
+        sig_out.v = sig_a.v * sig_b.v;
+        auto sig_res = sig_out.v.v;
+
+        auto stl_a = apply_stl_complex_quantization(tc.a);
+        auto stl_b = apply_stl_complex_quantization(tc.b);
+        auto stl_res = apply_stl_complex_quantization(stl_a * stl_b);
+
+        double diff = std::abs(sig_res - stl_res);
+        if (diff > tol) {
+            std::ostringstream oss;
+            oss << "Complex multiply mismatch for (" << tc.a << ") * (" << tc.b << ") diff " << diff;
+            throw std::runtime_error(oss.str());
+        }
+
+        if (verbose) {
+            std::cout << "[Complex mul] (" << tc.a << ") * (" << tc.b << ") -> "
+                      << sig_res << " (ref " << stl_res << ", diff " << diff << ")\n";
+        }
+    }
+
+    std::cout << "Complex multiply tests passed\n";
+}
+
+void run_complex_fir_tests(bool verbose) {
+    const std::vector<std::complex<double>> taps = {
+        {0.5, -0.1}, {-0.25, 0.3}, {0.125, 0.05}, {-0.05, -0.2}
+    };
+    const std::vector<std::complex<double>> input = {
+        {1.0, 0.0}, {0.5, -0.5}, {-0.25, 0.75}, {0.3, -0.1},
+        {0.0, 1.0}, {-0.5, -0.5}, {0.8, 0.2}, {-0.2, 0.4}
+    };
+    const int length = static_cast<int>(input.size());
+    const int tap_len = static_cast<int>(taps.size());
+
+    SIG::sa_c sig_input;
+    sig_input.set(make_vector_par("complex_fir_in", length));
+    SIG::sa_c sig_taps;
+    sig_taps.set(make_vector_par("complex_fir_taps", tap_len));
+    SIG::sa_c sig_output;
+    sig_output.set(make_vector_par("complex_fir_out", length));
+
+    for (int i = 0; i < length; ++i) {
+        sig_input.v[i] = input[i];
+    }
+    for (int k = 0; k < tap_len; ++k) {
+        sig_taps.v[k] = taps[k];
+    }
+
+    complex_fir_sig(sig_output, sig_input, sig_taps);
+
+    std::vector<std::complex<double>> stl_input(length);
+    std::vector<std::complex<double>> stl_taps(tap_len);
+    std::vector<std::complex<double>> stl_output(length, {0.0, 0.0});
+    for (int i = 0; i < length; ++i) {
+        stl_input[i] = apply_stl_complex_quantization(input[i]);
+    }
+    for (int k = 0; k < tap_len; ++k) {
+        stl_taps[k] = apply_stl_complex_quantization(taps[k]);
+    }
+    complex_fir_stl(stl_output, stl_input, stl_taps);
+
+    const double tol = 5e-2;
+    for (int n = 0; n < length; ++n) {
+        std::complex<double> sig_val = sig_output.v[n].v;
+        double diff = std::abs(sig_val - stl_output[n]);
+        if (diff > tol) {
+            std::ostringstream oss;
+            oss << "Complex FIR mismatch at sample " << n << " diff " << diff;
+            throw std::runtime_error(oss.str());
+        }
+        if (verbose) {
+            std::cout << "[Complex FIR] y[" << n << "] = " << sig_val
+                      << " (ref " << stl_output[n] << ", diff " << diff << ")\n";
+        }
+    }
+
+    std::cout << "Complex FIR tests passed\n";
+}
+
+ComplexMulBenchResult benchmark_complex_mul(size_t iterations) {
+    std::mt19937 rng(4242);
+    std::uniform_real_distribution<double> dist(-1.0, 1.0);
+
+    std::vector<std::complex<double>> lhs(iterations);
+    std::vector<std::complex<double>> rhs(iterations);
+    for (size_t i = 0; i < iterations; ++i) {
+        lhs[i] = {dist(rng), dist(rng)};
+        rhs[i] = {dist(rng), dist(rng)};
+    }
+
+    SIG::sig_c sig_a;
+    sig_a.set(make_scalar_par("bench_cmul_a"));
+    SIG::sig_c sig_b;
+    sig_b.set(make_scalar_par("bench_cmul_b"));
+    SIG::sig_c sig_out;
+    sig_out.set(make_scalar_par("bench_cmul_out"));
+
+    ComplexMulBenchResult result;
+    result.operations = iterations;
+    result.sig_ms = measure(iterations, [&](size_t idx) {
+        sig_a.v = lhs[idx];
+        sig_b.v = rhs[idx];
+        sig_out.v = sig_a.v * sig_b.v;
+        do_not_optimize(sig_out.v.v.real() + sig_out.v.v.imag());
+    });
+
+    result.stl_ms = measure(iterations, [&](size_t idx) {
+        auto a = apply_stl_complex_quantization(lhs[idx]);
+        auto b = apply_stl_complex_quantization(rhs[idx]);
+        auto prod = apply_stl_complex_quantization(a * b);
+        do_not_optimize(prod.real() + prod.imag());
+    });
+
+    return result;
+}
+
+ComplexFIRBenchResult benchmark_complex_fir(size_t sequences, size_t length, size_t taps) {
+    std::mt19937 rng(7777);
+    std::uniform_real_distribution<double> dist(-0.75, 0.75);
+
+    std::vector<std::vector<std::complex<double>>> frames(
+        sequences, std::vector<std::complex<double>>(length));
+    for (auto& frame : frames) {
+        for (auto& sample : frame) {
+            sample = {dist(rng), dist(rng)};
+        }
+    }
+
+    std::vector<std::complex<double>> coeffs(taps);
+    for (auto& c : coeffs) {
+        c = {dist(rng), dist(rng)};
+    }
+
+    SIG::sa_c sig_input;
+    sig_input.set(make_vector_par("bench_cfir_in", static_cast<int>(length)));
+    SIG::sa_c sig_coeffs;
+    sig_coeffs.set(make_vector_par("bench_cfir_coef", static_cast<int>(taps)));
+    SIG::sa_c sig_output;
+    sig_output.set(make_vector_par("bench_cfir_out", static_cast<int>(length)));
+
+    for (size_t k = 0; k < taps; ++k) {
+        sig_coeffs.v[k] = coeffs[k];
+    }
+
+    std::vector<std::complex<double>> stl_coeffs(taps);
+    for (size_t k = 0; k < taps; ++k) {
+        stl_coeffs[k] = apply_stl_complex_quantization(coeffs[k]);
+    }
+
+    std::vector<std::complex<double>> stl_input(length);
+    std::vector<std::complex<double>> stl_output(length);
+
+    ComplexFIRBenchResult result;
+    result.sequences = sequences;
+    result.length = length;
+    result.taps = taps;
+
+    result.sig_ms = measure(sequences, [&](size_t idx) {
+        const auto& frame = frames[idx];
+        for (size_t n = 0; n < length; ++n) {
+            sig_input.v[n] = frame[n];
+        }
+        complex_fir_sig(sig_output, sig_input, sig_coeffs);
+        do_not_optimize(sig_output.v[length - 1].v.real());
+    });
+
+    result.stl_ms = measure(sequences, [&](size_t idx) {
+        const auto& frame = frames[idx];
+        for (size_t n = 0; n < length; ++n) {
+            stl_input[n] = apply_stl_complex_quantization(frame[n]);
+        }
+        complex_fir_stl(stl_output, stl_input, stl_coeffs);
+        do_not_optimize(stl_output.back().real());
+    });
+
+    return result;
+}
+
+void print_complex_benchmarks(const ComplexMulBenchResult& mul,
+                              const ComplexFIRBenchResult& fir) {
+    auto row = [](const std::string& label, double sig_ms, double stl_ms) {
+        double ratio = stl_ms > 0.0 ? sig_ms / stl_ms : 0.0;
+        std::cout << std::setw(12) << label
+                  << std::setw(14) << sig_ms
+                  << std::setw(14) << stl_ms
+                  << std::setw(14) << ratio << '\n';
+    };
+
+    std::cout << "\n== Complex Multiply Benchmarks (" << mul.operations << " operations) ==\n";
+    std::cout << std::setw(12) << "Operation" << std::setw(14) << "SIG (ms)"
+              << std::setw(14) << "STL (ms)" << std::setw(14) << "SIG/STL" << '\n';
+    std::cout << std::fixed << std::setprecision(3);
+    row("cmul", mul.sig_ms, mul.stl_ms);
+
+    std::cout << "\n== Complex FIR Benchmarks (" << fir.sequences
+              << " sequences, len " << fir.length << ", taps " << fir.taps << ") ==\n";
+    std::cout << std::setw(12) << "Operation" << std::setw(14) << "SIG (ms)"
+              << std::setw(14) << "STL (ms)" << std::setw(14) << "SIG/STL" << '\n';
+    row("cfir", fir.sig_ms, fir.stl_ms);
+}
+
+void run_complex_benchmarks() {
+    const size_t mul_iters = 500'000;
+    const size_t fir_sequences = 200;
+    const size_t fir_length = 256;
+    const size_t fir_taps = 16;
+    auto mul = benchmark_complex_mul(mul_iters);
+    auto fir = benchmark_complex_fir(fir_sequences, fir_length, fir_taps);
+    print_complex_benchmarks(mul, fir);
+}
+
 void run_benchmarks() {
     auto scalar = benchmark_scalar();
     auto vec = benchmark_vector();
@@ -955,11 +1235,18 @@ int main()
 
     const bool verbose_cordic = env_flag_enabled("SIG_VERBOSE_CORDIC");
     const bool verbose_qr = env_flag_enabled("SIG_VERBOSE_QR");
+    const bool verbose_complex = env_flag_enabled("SIG_VERBOSE_COMPLEX");
     const bool enable_new_bench = env_flag_enabled("SIG_ENABLE_CORDIC_QR_BENCH", true);
+    const bool enable_complex_bench = env_flag_enabled("SIG_ENABLE_COMPLEX_BENCH", true);
 
     run_cordic_tests(verbose_cordic);
     run_qr2x2_tests(verbose_qr);
     run_qr4x4_tests(verbose_qr);
+    run_complex_mul_tests(verbose_complex);
+    run_complex_fir_tests(verbose_complex);
+    if (enable_complex_bench) {
+        run_complex_benchmarks();
+    }
     if (enable_new_bench) {
         run_cordic_qr_benchmarks();
     }
