@@ -1,0 +1,136 @@
+Running SIG tests
+CORDIC tests passed (float + fixed)
+QR 2x2 tests passed (float + fixed)
+QR 4x4 tests passed (float + fixed)
+Complex multiply tests passed
+Complex FIR tests passed
+
+== Complex Multiply Benchmarks (500000 operations) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+        cmul        53.141         1.731        30.697
+
+== Complex FIR Benchmarks (200 sequences, len 256, taps 16) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+        cfir         6.253         1.184         5.283
+
+== Cordic Benchmarks (200000 iterations) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+   vectoring       818.750         5.235       156.399
+        trig       842.864         1.677       502.514
+
+== QR 2x2 Benchmarks (100000 matrices) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+   qr_decomp       835.777         0.358      2332.403
+
+== QR 4x4 Benchmarks (50000 matrices) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+  qr4_decomp      2481.354         6.522       380.466
+Input 1st: [ 0.000, 1.500, 3.062, 4.562, 6.062 ]
+Input: [ 0.000, 1.500, 3.062, 4.562, 6.062 ]
+Output: [ 0.000, 31.938, 31.938, 31.938, 31.938 ]
+Running SIG performance tests
+sig assign: 503.892 ms
+std assign: 0.000 ms
+sig reset:  54.089 ms
+std reset:  0.000 ms
+sig_sa assign: 553.313 ms
+std_sa assign: 0.000 ms
+sig_sa reset:  31.338 ms
+std_sa reset:  0.000 ms
+sig_sb assign: 102.356 ms
+std_sb assign: 0.000 ms
+sig_sb reset:  2053.629 ms
+std_sb reset:  0.000 ms
+
+== Scalar (sig) (5,000,000 iterations) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+      assign       108.262        17.235         6.281
+         add       354.511        17.320        20.468
+         sub       352.681        17.294        20.393
+         mul       382.178        17.591        21.725
+       reset        17.610        17.248         1.021
+
+== Vector (sa) (vector length 1024, 2000 iterations) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+      assign        46.419         0.676        68.621
+         add        53.263         0.471       113.126
+         sub        53.729         0.465       115.556
+         mul        50.907         2.965        17.171
+       reset         3.025         0.305         9.919
+
+== Matrix (sb) (matrix 64x64, 300 iterations) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+      assign        28.517         0.221       129.232
+         add        33.799         0.293       115.304
+         sub        33.456         0.281       119.256
+         mul        34.199         1.811        18.886
+       reset         2.296         0.241         9.538
+
+
+Running SIG tests
+CORDIC tests passed (float + fixed)
+QR 2x2 tests passed (float + fixed)
+QR 4x4 tests passed (float + fixed)
+Complex multiply tests passed
+Complex FIR tests passed
+
+== Complex Multiply Benchmarks (500000 operations) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+        cmul         7.758         1.976         3.926
+
+== Complex FIR Benchmarks (200 sequences, len 256, taps 16) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+        cfir         3.436         1.293         2.657
+
+== Cordic Benchmarks (200000 iterations) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+   vectoring       233.267         5.049        46.199
+        trig       241.978         1.603       150.997
+
+== QR 2x2 Benchmarks (100000 matrices) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+   qr_decomp       240.562         0.347       693.844
+
+== QR 4x4 Benchmarks (50000 matrices) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+  qr4_decomp       722.062         6.589       109.587
+Input 1st: [ 0.000, 1.500, 3.062, 4.562, 6.062 ]
+Input: [ 0.000, 1.500, 3.062, 4.562, 6.062 ]
+Output: [ 0.000, 31.938, 31.938, 31.938, 31.938 ]
+Running SIG performance tests
+sig assign: 128.732 ms
+std assign: 0.000 ms
+sig reset:  31.449 ms
+std reset:  0.000 ms
+sig_sa assign: 126.039 ms
+std_sa assign: 0.000 ms
+sig_sa reset:  31.161 ms
+std_sa reset:  0.000 ms
+sig_sb assign: 116.392 ms
+std_sb assign: 0.000 ms
+sig_sb reset:  2156.399 ms
+std_sb reset:  0.000 ms
+
+== Scalar (sig) (5,000,000 iterations) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+      assign        17.935        17.243         1.040
+         add        59.487        17.307         3.437
+         sub        57.913        17.285         3.351
+         mul        64.682        17.708         3.653
+       reset        17.597        17.316         1.016
+
+== Vector (sa) (vector length 1024, 2000 iterations) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+      assign         7.084         0.643        11.025
+         add        12.830         0.468        27.439
+         sub        13.065         0.465        28.094
+         mul        13.161         2.965         4.439
+       reset         3.033         0.302        10.054
+
+== Matrix (sb) (matrix 64x64, 300 iterations) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+      assign         4.781         0.220        21.742
+         add         9.171         0.283        32.384
+         sub         8.932         0.280        31.956
+         mul         9.536         1.834         5.200
+       reset         2.327         0.241         9.656

@@ -172,19 +172,20 @@ void sig_test_hd(){
 void sig_perf(){
     std::cout << "Running SIG performance tests" << std::endl;
     using clock = std::chrono::steady_clock;
+    using Complex = std::complex<double>;
     int N = 20000000;
 
-    sa<double> sig_vec;
+    sa<Complex> sig_vec;
     bind_sx(sig_vec, "bench", dim_(N), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_off, w0));
 
-    std::vector<double> std_vec(N);
+    std::vector<Complex> std_vec(N);
 
     // 改成給 random
     std::mt19937 rng(42); // 固定 seed 方便 repeat
     std::uniform_real_distribution<double> dist(0.0, 1.0);
     // 先產生 random 再 assign，避免把產生 random 的時間算進去
-    std::vector<double> temp_rand(N);
-    for (int i = 0; i < N; ++i) temp_rand[i] = dist(rng);
+    std::vector<Complex> temp_rand(N);
+    for (int i = 0; i < N; ++i) temp_rand[i] = Complex{dist(rng), dist(rng)};
 
     auto t0 = clock::now();
     for (int i = 0; i < N; ++i) sig_vec.v[i] = temp_rand[i];
@@ -195,7 +196,7 @@ void sig_perf(){
     auto t3 = clock::now();
 
     auto t4 = clock::now(); sig_vec.reset(); auto t5 = clock::now();
-    auto t6 = clock::now(); std::fill(std_vec.begin(), std_vec.end(), 0.0); auto t7 = clock::now();
+    auto t6 = clock::now(); std::fill(std_vec.begin(), std_vec.end(), Complex{0.0, 0.0}); auto t7 = clock::now();
 
     std::cout << "sig assign: " << std::chrono::duration<double, std::milli>(t1 - t0).count() << " ms\n";
     std::cout << "std assign: " << std::chrono::duration<double, std::milli>(t3 - t2).count() << " ms\n";
@@ -203,9 +204,9 @@ void sig_perf(){
     std::cout << "std reset:  " << std::chrono::duration<double, std::milli>(t7 - t6).count() << " ms\n";
 
     // add similar test for sa 
-    sa<double> sig_sa;
+    sa<Complex> sig_sa;
     bind_sx(sig_sa, "bench", dim_(N), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_off, w0));
-    std::vector<double> std_sa(N);
+    std::vector<Complex> std_sa(N);
     auto t8 = clock::now();
     for (int i = 0; i < N; ++i) sig_sa.v[i] = temp_rand[i];
     auto t9 = clock::now();
@@ -219,7 +220,7 @@ void sig_perf(){
     auto t13 = clock::now();
 
     auto t14 = clock::now();
-    std::fill(std_sa.begin(), std_sa.end(), 0.0);
+    std::fill(std_sa.begin(), std_sa.end(), Complex{0.0, 0.0});
     auto t15 = clock::now();
 
     std::cout << "sig_sa assign: " << std::chrono::duration<double, std::milli>(t9 - t8).count() << " ms\n";
@@ -228,10 +229,10 @@ void sig_perf(){
     std::cout << "std_sa reset:  " << std::chrono::duration<double, std::milli>(t15 - t14).count() << " ms\n";
 
     // add similar test for sb
-    sb<double> sig_sb;
+    sb<Complex> sig_sb;
     N = 14000;
     bind_sx(sig_sb, "bench", dim_(N, N), fx_(true, Signed, 9, 4, Sat, Rnd), fi_(ff_off, w0));
-    std::vector<double> std_sb(N, N);
+    std::vector<Complex> std_sb(N, Complex{0.0, 0.0});
     auto t16 = clock::now();
     for (int i = 0; i < N; ++i) sig_sb.v(i, i) = temp_rand[i];
     auto t17 = clock::now();
@@ -242,7 +243,7 @@ void sig_perf(){
     sig_sb.reset();
     auto t21 = clock::now();
     auto t22 = clock::now();
-    std::fill(std_sb.begin(), std_sb.end(), 0.0);
+    std::fill(std_sb.begin(), std_sb.end(), Complex{0.0, 0.0});
     auto t23 = clock::now();
 
     std::cout << "sig_sb assign: " << std::chrono::duration<double, std::milli>(t17 - t16).count() << " ms\n";

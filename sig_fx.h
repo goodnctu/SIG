@@ -191,35 +191,130 @@ public:
     }
 };
 
+#if SIG_USE_ITPP_SIG_FX_DOUBLE
+
 template<>
-class sig_fx<std::complex<double>>{
+class sig_fx<std::complex<double>> {
     fx_t _ctrl;
     itpp::CFix _fix;
+
 public:
-    bool en(){ return _ctrl.en; }
+    bool en() { return _ctrl.en; }
     void set(const fx_t& fx)
     {
         _ctrl = fx;
-        if(_ctrl.en)
-            //_fix = itpp::CFix(0.0, 0.0, 0, _ctrl.tb, to_emode(_ctrl.s), to_omode(_ctrl.o), to_qmode(_ctrl.q));
+        if (_ctrl.en) {
             _fix.set(_ctrl.tb, to_emode(_ctrl.s), to_omode(_ctrl.o), to_qmode(_ctrl.q));
+        }
     }
 
     void run(std::complex<double>& out, const std::complex<double>& in)
     {
-        if(_ctrl.en){
+        if (_ctrl.en) {
             _fix.set(in, _ctrl.fb);
             out = _fix.unfix();
-        }
-        else
+        } else {
             out = in;
+        }
     }
 
-    const fx_t& get_fx() const
-    {
-        return _ctrl;
-    }
+    const fx_t& get_fx() const { return _ctrl; }
 };
+
+#else
+
+template<>
+class sig_fx<std::complex<double>> {
+    fx_t _ctrl;
+    itpp::CFix _fix;
+    double _max_val;
+    double _min_val;
+    double _scale_factor;
+    double _inv_scale_factor;
+
+    bool quantize_component(double value, double& out_component)
+    {
+        double scaled = value * _scale_factor;
+
+        double rounded;
+        if (_ctrl.q == Rnd) {
+            rounded = std::floor(scaled + 0.5);
+        } else if (_ctrl.q == Trun) {
+            rounded = std::floor(scaled);
+        } else if (_ctrl.q == Trun_Zero) {
+            rounded = (scaled >= 0) ? std::floor(scaled) : std::ceil(scaled);
+        } else {
+            return false;
+        }
+
+        double final_val = rounded * _inv_scale_factor;
+
+        if (_ctrl.o == Sat) {
+            if (final_val > _max_val) {
+                out_component = _max_val;
+            } else if (final_val < _min_val) {
+                out_component = _min_val;
+            } else {
+                out_component = final_val;
+            }
+            return true;
+        }
+
+        if (final_val > _max_val || final_val < _min_val) {
+            return false;
+        }
+
+        out_component = final_val;
+        return true;
+    }
+
+public:
+    bool en() { return _ctrl.en; }
+    void set(const fx_t& fx)
+    {
+        _ctrl = fx;
+        if (_ctrl.en) {
+            _fix.set(_ctrl.tb, to_emode(_ctrl.s), to_omode(_ctrl.o), to_qmode(_ctrl.q));
+
+            _scale_factor = std::pow(2.0, _ctrl.fb);
+            _inv_scale_factor = 1.0 / _scale_factor;
+
+            if (_ctrl.s == Unsigned) {
+                _min_val = 0.0;
+                _max_val = (std::pow(2.0, _ctrl.tb) - 1.0) * _inv_scale_factor;
+            } else {
+                double max_int = std::pow(2.0, _ctrl.tb - 1);
+                _min_val = -max_int * _inv_scale_factor;
+                _max_val = (max_int - 1.0) * _inv_scale_factor;
+            }
+        }
+    }
+
+    void run(std::complex<double>& out, const std::complex<double>& in)
+    {
+        if (!_ctrl.en) {
+            out = in;
+            return;
+        }
+
+        double real_out;
+        double imag_out;
+        bool real_ok = quantize_component(in.real(), real_out);
+        bool imag_ok = quantize_component(in.imag(), imag_out);
+
+        if (real_ok && imag_ok) {
+            out = std::complex<double>(real_out, imag_out);
+            return;
+        }
+
+        _fix.set(in, _ctrl.fb);
+        out = _fix.unfix();
+    }
+
+    const fx_t& get_fx() const { return _ctrl; }
+};
+
+#endif
 
 template<>
 class sig_fx<bool>{

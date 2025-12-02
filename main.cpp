@@ -94,6 +94,10 @@ inline void do_not_optimize(double value) {
     g_sink += value;
 }
 
+inline void do_not_optimize_complex(const std::complex<double>& value) {
+    do_not_optimize(value.real() + value.imag());
+}
+
 template <typename Func>
 double measure(size_t iterations, Func&& func) {
     auto start = std::chrono::steady_clock::now();
@@ -467,191 +471,203 @@ SIG::par_t make_matrix_par(const std::string& node_name, int rows, int cols) {
 }
 
 ComparisonResult benchmark_scalar() {
+    using Complex = std::complex<double>;
     const size_t iterations = 5'000'000;
-    std::vector<double> values_a(iterations);
-    std::vector<double> values_b(iterations);
+    std::vector<Complex> values_a(iterations);
+    std::vector<Complex> values_b(iterations);
     for (size_t i = 0; i < iterations; ++i) {
-        values_a[i] = static_cast<double>((i % 1000) * 0.5);
-        values_b[i] = static_cast<double>((i % 2000) * 0.25);
+        double base = static_cast<double>(i % 1000);
+        values_a[i] = Complex{base * 0.5, base * 0.125};
+        values_b[i] = Complex{base * 0.25, -base * 0.0625};
     }
 
-    SIG::sig_f sig_scalar;
+    SIG::sig_c sig_scalar;
     sig_scalar.set(make_scalar_par("sig_scalar"));
-    SIG::sig_f sig_a;
+    SIG::sig_c sig_a;
     sig_a.set(make_scalar_par("sig_a"));
-    SIG::sig_f sig_b;
+    SIG::sig_c sig_b;
     sig_b.set(make_scalar_par("sig_b"));
 
     OperationTimings sig_times;
     sig_times.assign_ms = measure(iterations, [&](size_t idx) {
         sig_scalar.v = values_a[idx];
-        do_not_optimize(sig_scalar.v.v);
+        do_not_optimize_complex(sig_scalar.v.v);
     });
     sig_times.add_ms = measure(iterations, [&](size_t idx) {
         sig_a = values_a[idx];
         sig_b = values_b[idx];
         sig_scalar.v = sig_a.v + sig_b.v;
-        do_not_optimize(static_cast<double>(sig_scalar.v.v));
+        do_not_optimize_complex(sig_scalar.v.v);
     });
     sig_times.sub_ms = measure(iterations, [&](size_t idx) {
         sig_a = values_a[idx];
         sig_b = values_b[idx];
         sig_scalar.v = sig_a.v - sig_b.v;
-        do_not_optimize(static_cast<double>(sig_scalar.v.v));
+        do_not_optimize_complex(sig_scalar.v.v);
     });
     sig_times.mul_ms = measure(iterations, [&](size_t idx) {
         sig_a = values_a[idx];
         sig_b = values_b[idx];
         sig_scalar.v = sig_a.v * sig_b.v;
-        do_not_optimize(static_cast<double>(sig_scalar.v.v));
+        do_not_optimize_complex(sig_scalar.v.v);
     });
     sig_times.reset_ms = measure(iterations, [&](size_t) {
         sig_scalar.reset();
-        do_not_optimize(static_cast<double>(sig_scalar.v.v));
+        do_not_optimize_complex(sig_scalar.v.v);
     });
 
-    double std_scalar = 0.0;
-    double std_a = 0.0;
-    double std_b = 0.0;
+    Complex std_scalar{0.0, 0.0};
+    Complex std_a{0.0, 0.0};
+    Complex std_b{0.0, 0.0};
     OperationTimings std_times;
     std_times.assign_ms = measure(iterations, [&](size_t idx) {
-        std_scalar = apply_stl_quantization(values_a[idx]);
-        do_not_optimize(std_scalar);
+        std_scalar = apply_stl_complex_quantization(values_a[idx]);
+        do_not_optimize_complex(std_scalar);
     });
     std_times.add_ms = measure(iterations, [&](size_t idx) {
-        std_a = apply_stl_quantization(values_a[idx]);
-        std_b = apply_stl_quantization(values_b[idx]);
-        double res = apply_stl_quantization(std_a + std_b);
-        do_not_optimize(res);
+        std_a = apply_stl_complex_quantization(values_a[idx]);
+        std_b = apply_stl_complex_quantization(values_b[idx]);
+        auto res = apply_stl_complex_quantization(std_a + std_b);
+        do_not_optimize_complex(res);
     });
     std_times.sub_ms = measure(iterations, [&](size_t idx) {
-        std_a = apply_stl_quantization(values_a[idx]);
-        std_b = apply_stl_quantization(values_b[idx]);
-        double res = apply_stl_quantization(std_a - std_b);
-        do_not_optimize(res);
+        std_a = apply_stl_complex_quantization(values_a[idx]);
+        std_b = apply_stl_complex_quantization(values_b[idx]);
+        auto res = apply_stl_complex_quantization(std_a - std_b);
+        do_not_optimize_complex(res);
     });
     std_times.mul_ms = measure(iterations, [&](size_t idx) {
-        std_a = apply_stl_quantization(values_a[idx]);
-        std_b = apply_stl_quantization(values_b[idx]);
-        double res = apply_stl_quantization(std_a * std_b);
-        do_not_optimize(res);
+        std_a = apply_stl_complex_quantization(values_a[idx]);
+        std_b = apply_stl_complex_quantization(values_b[idx]);
+        auto res = apply_stl_complex_quantization(std_a * std_b);
+        do_not_optimize_complex(res);
     });
     std_times.reset_ms = measure(iterations, [&](size_t) {
-        std_scalar = apply_stl_quantization(0.0);
-        do_not_optimize(std_scalar);
+        std_scalar = apply_stl_complex_quantization(Complex{0.0, 0.0});
+        do_not_optimize_complex(std_scalar);
     });
 
     return {sig_times, std_times, "5,000,000 iterations"};
 }
 
 ComparisonResult benchmark_vector() {
+    using Complex = std::complex<double>;
     constexpr int length = 1024;
     const size_t iterations = 2000;
 
-    SIG::sa_f vec_a;
+    SIG::sa_c vec_a;
     vec_a.set(make_vector_par("sa_a", length));
-    SIG::sa_f vec_b;
+    SIG::sa_c vec_b;
     vec_b.set(make_vector_par("sa_b", length));
-    SIG::sa_f vec_tmp;
+    SIG::sa_c vec_tmp;
     vec_tmp.set(make_vector_par("sa_tmp", length));
 
     OperationTimings sig_times;
     sig_times.assign_ms = measure(iterations, [&](size_t iter) {
         double base = static_cast<double>(iter % 1000);
         for (int idx = 0; idx < length; ++idx) {
-            vec_a.v[idx] = base + idx;
+            vec_a.v[idx] = Complex{base + idx, base * 0.5 - idx};
         }
-        do_not_optimize(vec_a.v[(iter + 7) % length].v);
+        do_not_optimize_complex(vec_a.v[(iter + 7) % length].v);
     });
     sig_times.add_ms = measure(iterations, [&](size_t iter) {
         int idx = static_cast<int>(iter % length);
-        vec_a.v[idx] = static_cast<double>(idx + iter);
-        vec_b.v[idx] = static_cast<double>(idx - iter);
+        vec_a.v[idx] = Complex{static_cast<double>(idx + iter), static_cast<double>(iter - idx)};
+        vec_b.v[idx] = Complex{static_cast<double>(idx - iter), static_cast<double>(idx + iter * 0.5)};
         for (int i = 0; i < length; ++i) {
             vec_tmp.v[i] = vec_a.v[i] + vec_b.v[i];
         }
-        do_not_optimize(vec_tmp.v[(idx + 3) % length].v);
+        do_not_optimize_complex(vec_tmp.v[(idx + 3) % length].v);
     });
     sig_times.sub_ms = measure(iterations, [&](size_t iter) {
         int idx = static_cast<int>(iter % length);
-        vec_a.v[idx] = static_cast<double>(idx + iter);
-        vec_b.v[idx] = static_cast<double>(iter * 0.5);
+        vec_a.v[idx] = Complex{static_cast<double>(idx + iter), static_cast<double>(iter * 0.25)};
+        vec_b.v[idx] = Complex{static_cast<double>(iter * 0.5), static_cast<double>(idx - iter)};
         for (int i = 0; i < length; ++i) {
             vec_tmp.v[i] = vec_a.v[i] - vec_b.v[i];
         }
-        do_not_optimize(vec_tmp.v[(idx + 5) % length].v);
+        do_not_optimize_complex(vec_tmp.v[(idx + 5) % length].v);
     });
     sig_times.mul_ms = measure(iterations, [&](size_t iter) {
         int idx = static_cast<int>(iter % length);
-        vec_a.v[idx] = static_cast<double>(idx + iter);
-        vec_b.v[idx] = static_cast<double>(idx + 1);
+        vec_a.v[idx] = Complex{static_cast<double>(idx + iter), static_cast<double>(idx + 1)};
+        vec_b.v[idx] = Complex{static_cast<double>(idx + 1), static_cast<double>(iter)};
         for (int i = 0; i < length; ++i) {
             vec_tmp.v[i] = vec_a.v[i] * vec_b.v[i];
         }
-        do_not_optimize(vec_tmp.v[(idx + 11) % length].v);
+        do_not_optimize_complex(vec_tmp.v[(idx + 11) % length].v);
     });
     sig_times.reset_ms = measure(iterations, [&](size_t) {
         vec_a.reset();
-        do_not_optimize(vec_a.v[0].v);
+        do_not_optimize_complex(vec_a.v[0].v);
     });
 
-    std::vector<double> std_vec_a(length, 0.0);
-    std::vector<double> std_vec_b(length, 0.0);
-    std::vector<double> std_vec_out(length, 0.0);
+    std::vector<Complex> std_vec_a(length, Complex{0.0, 0.0});
+    std::vector<Complex> std_vec_b(length, Complex{0.0, 0.0});
+    std::vector<Complex> std_vec_out(length, Complex{0.0, 0.0});
 
     OperationTimings std_times;
     std_times.assign_ms = measure(iterations, [&](size_t iter) {
         double base = static_cast<double>(iter % 1000);
         for (int idx = 0; idx < length; ++idx) {
-            std_vec_a[idx] = apply_stl_quantization(base + idx);
+            Complex val{base + idx, base * 0.5 - idx};
+            std_vec_a[idx] = apply_stl_complex_quantization(val);
         }
-        do_not_optimize(std_vec_a[(iter + 7) % length]);
+        do_not_optimize_complex(std_vec_a[(iter + 7) % length]);
     });
     std_times.add_ms = measure(iterations, [&](size_t iter) {
         int idx = static_cast<int>(iter % length);
-        std_vec_a[idx] = apply_stl_quantization(static_cast<double>(idx + iter));
-        std_vec_b[idx] = apply_stl_quantization(static_cast<double>(idx - iter));
+        std_vec_a[idx] = apply_stl_complex_quantization(
+            Complex{static_cast<double>(idx + iter), static_cast<double>(iter - idx)});
+        std_vec_b[idx] = apply_stl_complex_quantization(
+            Complex{static_cast<double>(idx - iter), static_cast<double>(idx + iter * 0.5)});
         for (int i = 0; i < length; ++i) {
-            std_vec_out[i] = apply_stl_quantization(std_vec_a[i] + std_vec_b[i]);
+            std_vec_out[i] = apply_stl_complex_quantization(std_vec_a[i] + std_vec_b[i]);
         }
-        do_not_optimize(std_vec_out[(idx + 3) % length]);
+        do_not_optimize_complex(std_vec_out[(idx + 3) % length]);
     });
     std_times.sub_ms = measure(iterations, [&](size_t iter) {
         int idx = static_cast<int>(iter % length);
-        std_vec_a[idx] = apply_stl_quantization(static_cast<double>(idx + iter));
-        std_vec_b[idx] = apply_stl_quantization(static_cast<double>(iter * 0.5));
+        std_vec_a[idx] = apply_stl_complex_quantization(
+            Complex{static_cast<double>(idx + iter), static_cast<double>(iter * 0.25)});
+        std_vec_b[idx] = apply_stl_complex_quantization(
+            Complex{static_cast<double>(iter * 0.5), static_cast<double>(idx - iter)});
         for (int i = 0; i < length; ++i) {
-            std_vec_out[i] = apply_stl_quantization(std_vec_a[i] - std_vec_b[i]);
+            std_vec_out[i] = apply_stl_complex_quantization(std_vec_a[i] - std_vec_b[i]);
         }
-        do_not_optimize(std_vec_out[(idx + 5) % length]);
+        do_not_optimize_complex(std_vec_out[(idx + 5) % length]);
     });
     std_times.mul_ms = measure(iterations, [&](size_t iter) {
         int idx = static_cast<int>(iter % length);
-        std_vec_a[idx] = apply_stl_quantization(static_cast<double>(idx + iter));
-        std_vec_b[idx] = apply_stl_quantization(static_cast<double>(idx + 1));
+        std_vec_a[idx] = apply_stl_complex_quantization(
+            Complex{static_cast<double>(idx + iter), static_cast<double>(idx + 1)});
+        std_vec_b[idx] = apply_stl_complex_quantization(
+            Complex{static_cast<double>(idx + 1), static_cast<double>(iter)});
         for (int i = 0; i < length; ++i) {
-            std_vec_out[i] = apply_stl_quantization(std_vec_a[i] * std_vec_b[i]);
+            std_vec_out[i] = apply_stl_complex_quantization(std_vec_a[i] * std_vec_b[i]);
         }
-        do_not_optimize(std_vec_out[(idx + 11) % length]);
+        do_not_optimize_complex(std_vec_out[(idx + 11) % length]);
     });
     std_times.reset_ms = measure(iterations, [&](size_t) {
-        std::fill(std_vec_a.begin(), std_vec_a.end(), apply_stl_quantization(0.0));
-        do_not_optimize(std_vec_a[0]);
+        const auto zero = apply_stl_complex_quantization(Complex{0.0, 0.0});
+        std::fill(std_vec_a.begin(), std_vec_a.end(), zero);
+        do_not_optimize_complex(std_vec_a[0]);
     });
 
     return {sig_times, std_times, "vector length 1024, 2000 iterations"};
 }
 
 ComparisonResult benchmark_matrix() {
+    using Complex = std::complex<double>;
     constexpr int rows = 64;
     constexpr int cols = 64;
     const size_t iterations = 300;
 
-    SIG::sb_f mat_a;
+    SIG::sb_c mat_a;
     mat_a.set(make_matrix_par("sb_a", rows, cols));
-    SIG::sb_f mat_b;
+    SIG::sb_c mat_b;
     mat_b.set(make_matrix_par("sb_b", rows, cols));
-    SIG::sb_f mat_tmp;
+    SIG::sb_c mat_tmp;
     mat_tmp.set(make_matrix_par("sb_tmp", rows, cols));
 
     OperationTimings sig_times;
@@ -659,55 +675,55 @@ ComparisonResult benchmark_matrix() {
         double base = static_cast<double>(iter % 256);
         for (int r = 0; r < rows; ++r) {
             for (int c = 0; c < cols; ++c) {
-                mat_a.v(r, c) = base + r * cols + c;
+                mat_a.v(r, c) = Complex{base + r * cols + c, base - r + c};
             }
         }
-        do_not_optimize(mat_a.v(iter % rows, iter % cols).v);
+        do_not_optimize_complex(mat_a.v(iter % rows, iter % cols).v);
     });
     sig_times.add_ms = measure(iterations, [&](size_t iter) {
         int r = static_cast<int>(iter % rows);
         int c = static_cast<int>(iter % cols);
-        mat_a.v(r, c) = static_cast<double>(iter + r + c);
-        mat_b.v(r, c) = static_cast<double>(iter - r - c);
+        mat_a.v(r, c) = Complex{static_cast<double>(iter + r + c), static_cast<double>(iter - r)};
+        mat_b.v(r, c) = Complex{static_cast<double>(iter - r - c), static_cast<double>(iter + c)};
         for (int row = 0; row < rows; ++row) {
             for (int col = 0; col < cols; ++col) {
                 mat_tmp.v(row, col) = mat_a.v(row, col) + mat_b.v(row, col);
             }
         }
-        do_not_optimize(mat_tmp.v(r, c).v);
+        do_not_optimize_complex(mat_tmp.v(r, c).v);
     });
     sig_times.sub_ms = measure(iterations, [&](size_t iter) {
         int r = static_cast<int>(iter % rows);
         int c = static_cast<int>(iter % cols);
-        mat_a.v(r, c) = static_cast<double>(iter + r);
-        mat_b.v(r, c) = static_cast<double>(iter - c);
+        mat_a.v(r, c) = Complex{static_cast<double>(iter + r), static_cast<double>(r - c)};
+        mat_b.v(r, c) = Complex{static_cast<double>(iter - c), static_cast<double>(c - r)};
         for (int row = 0; row < rows; ++row) {
             for (int col = 0; col < cols; ++col) {
                 mat_tmp.v(row, col) = mat_a.v(row, col) - mat_b.v(row, col);
             }
         }
-        do_not_optimize(mat_tmp.v(r, c).v);
+        do_not_optimize_complex(mat_tmp.v(r, c).v);
     });
     sig_times.mul_ms = measure(iterations, [&](size_t iter) {
         int r = static_cast<int>(iter % rows);
         int c = static_cast<int>(iter % cols);
-        mat_a.v(r, c) = static_cast<double>(iter + r);
-        mat_b.v(r, c) = static_cast<double>((c + 1));
+        mat_a.v(r, c) = Complex{static_cast<double>(iter + r), static_cast<double>(iter * 0.5 + c)};
+        mat_b.v(r, c) = Complex{static_cast<double>(c + 1), static_cast<double>(iter)};
         for (int row = 0; row < rows; ++row) {
             for (int col = 0; col < cols; ++col) {
                 mat_tmp.v(row, col) = mat_a.v(row, col) * mat_b.v(row, col);
             }
         }
-        do_not_optimize(mat_tmp.v(r, c).v);
+        do_not_optimize_complex(mat_tmp.v(r, c).v);
     });
     sig_times.reset_ms = measure(iterations, [&](size_t) {
         mat_a.reset();
-        do_not_optimize(mat_a.v(0, 0).v);
+        do_not_optimize_complex(mat_a.v(0, 0).v);
     });
 
-    std::vector<double> std_mat_a(rows * cols, 0.0);
-    std::vector<double> std_mat_b(rows * cols, 0.0);
-    std::vector<double> std_mat_out(rows * cols, 0.0);
+    std::vector<Complex> std_mat_a(rows * cols, Complex{0.0, 0.0});
+    std::vector<Complex> std_mat_b(rows * cols, Complex{0.0, 0.0});
+    std::vector<Complex> std_mat_out(rows * cols, Complex{0.0, 0.0});
 
     auto index = [&](int r, int c) { return r * cols + c; };
 
@@ -716,50 +732,61 @@ ComparisonResult benchmark_matrix() {
         double base = static_cast<double>(iter % 256);
         for (int r = 0; r < rows; ++r) {
             for (int c = 0; c < cols; ++c) {
-                std_mat_a[index(r, c)] = apply_stl_quantization(base + r * cols + c);
+                Complex val{base + r * cols + c, base - r + c};
+                std_mat_a[index(r, c)] = apply_stl_complex_quantization(val);
             }
         }
-        do_not_optimize(std_mat_a[index(iter % rows, iter % cols)]);
+        do_not_optimize_complex(std_mat_a[index(iter % rows, iter % cols)]);
     });
     std_times.add_ms = measure(iterations, [&](size_t iter) {
         int r = static_cast<int>(iter % rows);
         int c = static_cast<int>(iter % cols);
-        std_mat_a[index(r, c)] = apply_stl_quantization(static_cast<double>(iter + r + c));
-        std_mat_b[index(r, c)] = apply_stl_quantization(static_cast<double>(iter - r - c));
+        std_mat_a[index(r, c)] = apply_stl_complex_quantization(
+            Complex{static_cast<double>(iter + r + c), static_cast<double>(iter - r)});
+        std_mat_b[index(r, c)] = apply_stl_complex_quantization(
+            Complex{static_cast<double>(iter - r - c), static_cast<double>(iter + c)});
         for (int row = 0; row < rows; ++row) {
             for (int col = 0; col < cols; ++col) {
-                std_mat_out[index(row, col)] = apply_stl_quantization(std_mat_a[index(row, col)] + std_mat_b[index(row, col)]);
+                std_mat_out[index(row, col)] = apply_stl_complex_quantization(
+                    std_mat_a[index(row, col)] + std_mat_b[index(row, col)]);
             }
         }
-        do_not_optimize(std_mat_out[index(r, c)]);
+        do_not_optimize_complex(std_mat_out[index(r, c)]);
     });
     std_times.sub_ms = measure(iterations, [&](size_t iter) {
         int r = static_cast<int>(iter % rows);
         int c = static_cast<int>(iter % cols);
-        std_mat_a[index(r, c)] = apply_stl_quantization(static_cast<double>(iter + r));
-        std_mat_b[index(r, c)] = apply_stl_quantization(static_cast<double>(iter - c));
+        std_mat_a[index(r, c)] = apply_stl_complex_quantization(
+            Complex{static_cast<double>(iter + r), static_cast<double>(r - c)});
+        std_mat_b[index(r, c)] = apply_stl_complex_quantization(
+            Complex{static_cast<double>(iter - c), static_cast<double>(c - r)});
         for (int row = 0; row < rows; ++row) {
             for (int col = 0; col < cols; ++col) {
-                std_mat_out[index(row, col)] = apply_stl_quantization(std_mat_a[index(row, col)] - std_mat_b[index(row, col)]);
+                std_mat_out[index(row, col)] = apply_stl_complex_quantization(
+                    std_mat_a[index(row, col)] - std_mat_b[index(row, col)]);
             }
         }
-        do_not_optimize(std_mat_out[index(r, c)]);
+        do_not_optimize_complex(std_mat_out[index(r, c)]);
     });
     std_times.mul_ms = measure(iterations, [&](size_t iter) {
         int r = static_cast<int>(iter % rows);
         int c = static_cast<int>(iter % cols);
-        std_mat_a[index(r, c)] = apply_stl_quantization(static_cast<double>(iter + r));
-        std_mat_b[index(r, c)] = apply_stl_quantization(static_cast<double>((c + 1)));
+        std_mat_a[index(r, c)] = apply_stl_complex_quantization(
+            Complex{static_cast<double>(iter + r), static_cast<double>(iter * 0.5 + c)});
+        std_mat_b[index(r, c)] = apply_stl_complex_quantization(
+            Complex{static_cast<double>(c + 1), static_cast<double>(iter)});
         for (int row = 0; row < rows; ++row) {
             for (int col = 0; col < cols; ++col) {
-                std_mat_out[index(row, col)] = apply_stl_quantization(std_mat_a[index(row, col)] * std_mat_b[index(row, col)]);
+                std_mat_out[index(row, col)] = apply_stl_complex_quantization(
+                    std_mat_a[index(row, col)] * std_mat_b[index(row, col)]);
             }
         }
-        do_not_optimize(std_mat_out[index(r, c)]);
+        do_not_optimize_complex(std_mat_out[index(r, c)]);
     });
     std_times.reset_ms = measure(iterations, [&](size_t) {
-        std::fill(std_mat_a.begin(), std_mat_a.end(), apply_stl_quantization(0.0));
-        do_not_optimize(std_mat_a[0]);
+        const auto zero = apply_stl_complex_quantization(Complex{0.0, 0.0});
+        std::fill(std_mat_a.begin(), std_mat_a.end(), zero);
+        do_not_optimize_complex(std_mat_a[0]);
     });
 
     return {sig_times, std_times, "matrix 64x64, 300 iterations"};
@@ -1290,8 +1317,8 @@ int main()
     
     std::cout << "Input: " << vec_in << std::endl;
     std::cout << "Output: " << vec_out << std::endl; // 應該會看到一堆 12
-    //sig_perf();
-    //run_benchmarks();
+    sig_perf();
+    run_benchmarks();
     std::cout << "Completed SIG tests" << std::endl;
     return 0;
 }
