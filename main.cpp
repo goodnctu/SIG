@@ -1269,6 +1269,8 @@ int main()
     run_cordic_tests(verbose_cordic);
     run_qr2x2_tests(verbose_qr);
     run_qr4x4_tests(verbose_qr);
+    run_cqr2x2_tests(verbose_qr);  // Complex QR 2x2 tests
+    run_cqr4x4_tests(verbose_qr);  // Complex QR 4x4 tests
     run_complex_mul_tests(verbose_complex);
     run_complex_fir_tests(verbose_complex);
     if (enable_complex_bench) {
