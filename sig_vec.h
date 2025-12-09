@@ -121,8 +121,8 @@ public:
     sig():reset_val(0){}
 
     void set_reset_val(T in){ reset_val = in; }
-    void reset(){ _set(v, reset_val); }
-    void reset(T val){ _set(v, val); }
+    void reset(){ v.v = reset_val; }
+    void reset(T val){ v.v = val; }
     void ones(){ _set(v, 1); }
     void zeros(){ _set(v, 0); }
 
@@ -157,13 +157,20 @@ template<class T>
 class sa : public sig_base<T>{
     T reset_val;
 
+    void _fill(const T& value){
+        const int len = v.size();
+        for(int idx = 0; idx < len; ++idx){
+            v[idx].v = value;
+        }
+    }
+
 public:
     itpp::Vec<se<T>> v;
     sa():reset_val(0){}
 
     void set_reset_val(T in){ reset_val = in; }
-    void reset(){ _set(v, reset_val); }
-    void reset(T val){ _set(v, val); }
+    void reset(){ _fill(reset_val); }
+    void reset(T val){ _fill(val); }
     void ones(){ _set(v, 1); }
     void zeros(){ _set(v, 0); }
 
@@ -212,13 +219,23 @@ template<class T>
 class sb : public sig_base<T>{
     T reset_val;
 
+    void _fill(const T& value){
+        const int rows = this->row();
+        const int cols = this->col();
+        for(int r = 0; r < rows; ++r){
+            for(int c = 0; c < cols; ++c){
+                v(r,c).v = value;
+            }
+        }
+    }
+
 public:
     itpp::Mat<se<T>> v;
     sb():reset_val(0){}
 
     void set_reset_val(T in){ reset_val = in; }
-    void reset(){ _set(v, reset_val); }
-    void reset(T val){ _set(v, val); }
+    void reset(){ _fill(reset_val); }
+    void reset(T val){ _fill(val); }
     void ones(){ _set(v, 1); }
     void zeros(){ _set(v, 0); }
     void eye(){

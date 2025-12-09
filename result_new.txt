@@ -1,0 +1,68 @@
+Running SIG tests
+CORDIC tests passed (float + fixed)
+QR 2x2 tests passed (float + fixed)
+QR 4x4 tests passed (float + fixed)
+Complex multiply tests passed
+Complex FIR tests passed
+
+== Complex Multiply Benchmarks (500000 operations) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+        cmul         6.753         1.763         3.831
+
+== Complex FIR Benchmarks (200 sequences, len 256, taps 16) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+        cfir         3.188         1.202         2.652
+
+== Cordic Benchmarks (200000 iterations) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+   vectoring       242.893         5.211        46.608
+        trig       245.727         1.587       154.809
+
+== QR 2x2 Benchmarks (100000 matrices) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+   qr_decomp       243.190         0.345       703.963
+
+== QR 4x4 Benchmarks (50000 matrices) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+  qr4_decomp       725.844         6.641       109.301
+Input 1st: [ 0.000, 1.500, 3.062, 4.562, 6.062 ]
+Input: [ 0.000, 1.500, 3.062, 4.562, 6.062 ]
+Output: [ 0.000, 31.938, 31.938, 31.938, 31.938 ]
+Running SIG performance tests
+sig assign: 99.578 ms
+std assign: 0.000 ms
+sig reset:  30.978 ms
+std reset:  0.000 ms
+sig_sa assign: 103.000 ms
+std_sa assign: 0.000 ms
+sig_sa reset:  33.362 ms
+std_sa reset:  0.000 ms
+sig_sb assign: 113.182 ms
+std_sb assign: 0.000 ms
+sig_sb reset:  2225.273 ms
+std_sb reset:  0.000 ms
+
+== Scalar (sig) (5,000,000 iterations) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+      assign        18.085        17.425         1.038
+         add        59.887        17.572         3.408
+         sub        58.999        17.399         3.391
+         mul        65.309        17.517         3.728
+       reset        17.763        17.409         1.020
+
+== Vector (sa) (vector length 1024, 2000 iterations) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+      assign         7.255         0.639        11.354
+         add        12.956         0.467        27.764
+         sub        13.214         0.465        28.408
+         mul        13.196         3.149         4.190
+       reset         2.942         0.306         9.605
+
+== Matrix (sb) (matrix 64x64, 300 iterations) ==
+   Operation      SIG (ms)      STL (ms)       SIG/STL
+      assign         4.772         0.220        21.676
+         add         9.270         0.283        32.772
+         sub         9.072         0.283        32.070
+         mul         9.743         1.812         5.378
+       reset         2.231         0.237         9.425
+Completed SIG tests
