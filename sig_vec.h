@@ -12,6 +12,8 @@
 #include <assert.h>     // TODO be del
 #include <algorithm>    // TODO be del
 #include <vector>
+#include <thread>
+#include <cstdint>
 
 namespace SIG{
 
@@ -79,6 +81,33 @@ inline void _set(itpp::Vec<itpp::Mat<S>>& v, std::vector<A>& x){
                 v(l)(r,c).set(x[idx(r,c,l, v[0].rows(), v[0].cols())]);
 }
 
+// Bind epoch/reset pointers for lazy reset
+template<class T>
+inline void _bind_epoch(se<T>& s, uint32_t* epoch_ptr, T* reset_ptr){
+    s.bind_epoch(epoch_ptr, reset_ptr);
+}
+
+template<class T>
+inline void _bind_epoch(itpp::Vec<se<T>>& v, uint32_t* epoch_ptr, T* reset_ptr){
+    for(int k = 0; k < v.size(); ++k)
+        _bind_epoch(v[k], epoch_ptr, reset_ptr);
+}
+
+template<class T>
+inline void _bind_epoch(itpp::Mat<se<T>>& v, uint32_t* epoch_ptr, T* reset_ptr){
+    for(int r = 0; r < v.rows(); ++r)
+        for(int c = 0; c < v.cols(); ++c)
+            _bind_epoch(v(r,c), epoch_ptr, reset_ptr);
+}
+
+template<class T>
+inline void _bind_epoch(itpp::Vec<itpp::Mat<se<T>>>& v, uint32_t* epoch_ptr, T* reset_ptr){
+    for(int l = 0; l < v.size(); ++l)
+        for(int r = 0; r < v[0].rows(); ++r)
+            for(int c = 0; c < v[0].cols(); ++c)
+                _bind_epoch(v(l)(r,c), epoch_ptr, reset_ptr);
+}
+
 
 template<class T>
 class sig_base{
@@ -86,6 +115,8 @@ class sig_base{
     sig_fx<T> _fx;
     std::vector<sig_file<T>> _file;
     std::vector<sig_op<T>> _op;
+    uint32_t _epoch = 1;
+    T _reset_val{};
 
     void _regular_dump();
     void _alloc_file();
@@ -111,6 +142,11 @@ public:
     void flush();   // dump buffer
     void drop();    // dump buffer with clean flag
     void buf_push(const bool& en);
+
+    uint32_t* epoch_ptr(){ return &_epoch; }
+    T* reset_ptr(){ return &_reset_val; }
+    void bump_epoch(const T& val){ _reset_val = val; ++_epoch; }
+    void bump_epoch(){ ++_epoch; }
 };
 
 template<class T>
@@ -121,8 +157,8 @@ public:
     sig():reset_val(0){}
 
     void set_reset_val(T in){ reset_val = in; }
-    void reset(){ v.v = reset_val; }
-    void reset(T val){ v.v = val; }
+    void reset(){ this->bump_epoch(reset_val); }
+    void reset(T val){ reset_val = val; this->bump_epoch(reset_val); }
     void ones(){ _set(v, 1); }
     void zeros(){ _set(v, 0); }
 
@@ -132,11 +168,17 @@ public:
         }
         this->set_par(p);
         v.set(this->op()[0]);
+        _bind_epoch(v, this->epoch_ptr(), this->reset_ptr());
         reset();
     }
 
     sig<T>& operator=(const T in){
         v = in;
+        return *this;
+    }
+
+    sig<T>& operator=(const typename se<T>::lazy_val& in){
+        v = static_cast<T>(in);
         return *this;
     }
 
@@ -157,20 +199,13 @@ template<class T>
 class sa : public sig_base<T>{
     T reset_val;
 
-    void _fill(const T& value){
-        const int len = v.size();
-        for(int idx = 0; idx < len; ++idx){
-            v[idx].v = value;
-        }
-    }
-
 public:
     itpp::Vec<se<T>> v;
     sa():reset_val(0){}
 
     void set_reset_val(T in){ reset_val = in; }
-    void reset(){ _fill(reset_val); }
-    void reset(T val){ _fill(val); }
+    void reset(){ this->bump_epoch(reset_val); }
+    void reset(T val){ reset_val = val; this->bump_epoch(reset_val); }
     void ones(){ _set(v, 1); }
     void zeros(){ _set(v, 0); }
 
@@ -182,6 +217,7 @@ public:
         this->set_par(p);
         v.set_size(this->size(), false);
         _set(v, this->op());
+        _bind_epoch(v, this->epoch_ptr(), this->reset_ptr());
         reset();
     }
 
@@ -219,23 +255,13 @@ template<class T>
 class sb : public sig_base<T>{
     T reset_val;
 
-    void _fill(const T& value){
-        const int rows = this->row();
-        const int cols = this->col();
-        for(int r = 0; r < rows; ++r){
-            for(int c = 0; c < cols; ++c){
-                v(r,c).v = value;
-            }
-        }
-    }
-
 public:
     itpp::Mat<se<T>> v;
     sb():reset_val(0){}
 
     void set_reset_val(T in){ reset_val = in; }
-    void reset(){ _fill(reset_val); }
-    void reset(T val){ _fill(val); }
+    void reset(){ this->bump_epoch(reset_val); }
+    void reset(T val){ reset_val = val; this->bump_epoch(reset_val); }
     void ones(){ _set(v, 1); }
     void zeros(){ _set(v, 0); }
     void eye(){
@@ -252,6 +278,7 @@ public:
         this->set_par(p);
         v.set_size(p.dim.r, p.dim.c, false);
         _set(v, this->op());
+        _bind_epoch(v, this->epoch_ptr(), this->reset_ptr());
         reset();
     }
 
@@ -289,8 +316,8 @@ public:
     sc():reset_val(0){}
 
     void set_reset_val(T in){ reset_val = in; }
-    void reset(){ _set(v, reset_val); }
-    void reset(T val){ _set(v, val); }
+    void reset(){ this->bump_epoch(reset_val); }
+    void reset(T val){ reset_val = val; this->bump_epoch(reset_val); }
     void ones(){
         for (int k = 0; k < this->size(); ++k)
             _set(v[k], 1);
@@ -314,6 +341,7 @@ public:
         for(int l = 0; l < v.size(); ++l)
             v[l].set_size(p.dim.r, p.dim.c, false);
         _set(v, this->op());
+        _bind_epoch(v, this->epoch_ptr(), this->reset_ptr());
         this->reset();
     }
 
