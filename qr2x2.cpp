@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -846,8 +847,27 @@ void validate_cqr4_case(const CTestCase4& tc,
 
 }  // namespace
 
+CMatrix2x2 generate_random_cmatrix2x2(std::mt19937& rng, double range = 5.0) {
+    std::uniform_real_distribution<double> dist(-range, range);
+    return {
+        Complex(dist(rng), dist(rng)), Complex(dist(rng), dist(rng)),
+        Complex(dist(rng), dist(rng)), Complex(dist(rng), dist(rng))
+    };
+}
+
+CMatrix4x4 generate_random_cmatrix4x4(std::mt19937& rng, double range = 5.0) {
+    std::uniform_real_distribution<double> dist(-range, range);
+    CMatrix4x4 M;
+    for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 4; ++c) {
+            M(r, c) = Complex(dist(rng), dist(rng));
+        }
+    }
+    return M;
+}
+
 void run_cqr2x2_tests(bool verbose) {
-    const std::vector<CTestCase> tests = {
+    std::vector<CTestCase> tests = {
         // Pure real cases (should behave like real QR)
         {{Complex(3.0, 0.0), Complex(5.0, 0.0),
           Complex(4.0, 0.0), Complex(2.0, 0.0)}, "real_basic"},
@@ -872,6 +892,13 @@ void run_cqr2x2_tests(bool verbose) {
           Complex(0.0, 0.0), Complex(0.0, 0.0)}, "all_zero"},
     };
 
+    // Add random test cases
+    std::mt19937 rng(12345);  // Fixed seed for reproducibility
+    for (int i = 0; i < 10; ++i) {
+        CMatrix2x2 M = generate_random_cmatrix2x2(rng);
+        tests.push_back({M, "random_" + std::to_string(i)});
+    }
+
     auto float_cordic = make_float_cordic();
     for (const auto& tc : tests) {
         validate_cqr_case(tc, float_cordic, 1e-7, 1e-7, "[CQR float]", verbose);
@@ -886,7 +913,7 @@ void run_cqr2x2_tests(bool verbose) {
 }
 
 void run_cqr4x4_tests(bool verbose) {
-    const std::vector<CTestCase4> tests = {
+    std::vector<CTestCase4> tests = {
         // Real matrix (should behave like real QR)
         {{{{Complex(3.0, 0.0), Complex(5.0, 0.0), Complex(2.0, 0.0), Complex(-1.0, 0.0)},
            {Complex(4.0, 0.0), Complex(2.0, 0.0), Complex(7.0, 0.0), Complex(0.5, 0.0)},
@@ -911,6 +938,13 @@ void run_cqr4x4_tests(bool verbose) {
            {Complex(2.0, 1.0), Complex(0.5, -0.5), Complex(2.0, 0.0), Complex(-1.0, 1.0)},
            {Complex(0.0, -0.5), Complex(1.0, 0.0), Complex(-1.0, -1.0), Complex(5.0, 0.0)}}}, "hermitian_like"},
     };
+
+    // Add random test cases
+    std::mt19937 rng(67890);  // Fixed seed for reproducibility
+    for (int i = 0; i < 10; ++i) {
+        CMatrix4x4 M = generate_random_cmatrix4x4(rng);
+        tests.push_back({M, "random_" + std::to_string(i)});
+    }
 
     auto float_cordic = make_float_cordic();
     for (const auto& tc : tests) {
