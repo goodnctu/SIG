@@ -3,6 +3,8 @@
 #include <iostream>
 #include <iomanip>
 #include <array>
+#include <complex>
+#include <random>
 
 constexpr int N = 4;
 
@@ -113,6 +115,38 @@ using Mat4xKd = std::array<std::array<double,  K>, N>;
 template<std::size_t K>
 using Mat4xKf = std::array<std::array<Fx18_14, K>, N>;
 
+using Cpx = std::complex<double>;
+using CMat4d = std::array<std::array<Cpx, N>, N>;
+
+struct CFx {
+    Fx18_14 r;
+    Fx18_14 i;
+
+    CFx() : r(), i() {}
+    CFx(Fx18_14 rr, Fx18_14 ii) : r(rr), i(ii) {}
+    explicit CFx(Cpx z) : r(z.real()), i(z.imag()) {}
+
+    static CFx zero() { return CFx(Fx18_14::zero(), Fx18_14::zero()); }
+    static CFx one()  { return CFx(Fx18_14::one(),  Fx18_14::zero()); }
+
+    Cpx toDouble() const { return {r.toDouble(), i.toDouble()}; }
+
+    CFx conj() const { return CFx(r, Fx18_14::fromRaw(-i.v)); }
+
+    CFx operator+(const CFx& o) const { return CFx(r + o.r, i + o.i); }
+    CFx operator-(const CFx& o) const { return CFx(r - o.r, i - o.i); }
+    CFx operator-() const { return CFx(Fx18_14::fromRaw(-r.v), Fx18_14::fromRaw(-i.v)); }
+    CFx operator*(const CFx& o) const {
+        Fx18_14 ac = r * o.r;
+        Fx18_14 bd = i * o.i;
+        Fx18_14 ad = r * o.i;
+        Fx18_14 bc = i * o.r;
+        return CFx(ac - bd, ad + bc);
+    }
+};
+
+using CMat4f = std::array<std::array<CFx, N>, N>;
+
 // ---------------------------
 // 3. Double 版 Givens QR
 // ---------------------------
@@ -177,9 +211,6 @@ void qr_givens_double(Mat4d A, Mat4xKd<K> B, Mat4d &R_out, Mat4xKd<K> &C_out)
 // ---------------------------
 // 4. Fx18_14 + CORDIC Givens QR
 // ---------------------------
-
-constexpr int CORDIC_ITERS = 16;
-static const Fx18_14 FX_K(0.60725293500888125617);  // CORDIC gain
 
 // Givens for fixed-point: use magnitude-based normalization to reduce error.
 // (We keep it simple here by using double for sqrt and then quantizing.)
@@ -314,94 +345,215 @@ void printMat(const std::array<std::array<double, C>, R>& M, const char* title)
 }
 
 // ---------------------------
-// 6. 主程式：double vs Fx18_14 比較
+// 6. Complex helpers (double & Fx18_14)
+// ---------------------------
+
+inline void computeGivensComplexDouble(Cpx a, Cpx b, Cpx& c, Cpx& s)
+{
+    double r = std::hypot(std::abs(a), std::abs(b));
+    if (r == 0.0) {
+        c = Cpx(1.0, 0.0);
+        s = Cpx(0.0, 0.0);
+        return;
+    }
+    c = a / r;
+    s = b / r;
+}
+
+inline void applyGivensRowsComplex(CMat4d& A, int row1, int row2, int colStart,
+                                   const Cpx& c, const Cpx& s)
+{
+    Cpx c_conj = std::conj(c);
+    Cpx s_conj = std::conj(s);
+    for (int j = colStart; j < N; ++j) {
+        Cpx x = A[row1][j];
+        Cpx y = A[row2][j];
+        A[row1][j] = c_conj * x + s_conj * y;
+        A[row2][j] = -s * x + c * y;
+    }
+}
+
+void qr_givens_complex_double(CMat4d A, CMat4d B, CMat4d& R_out, CMat4d& Q_out)
+{
+    for (int col = 0; col < N; ++col) {
+        for (int row = N - 1; row > col; --row) {
+            Cpx a = A[col][col];
+            Cpx b = A[row][col];
+            if (std::abs(b) < 1e-15) continue;
+
+            Cpx c, s;
+            computeGivensComplexDouble(a, b, c, s);
+
+            applyGivensRowsComplex(A, col, row, col, c, s);
+            applyGivensRowsComplex(B, col, row,     0, c, s);
+        }
+    }
+    R_out = A;
+
+    for (int i = 0; i < N; ++i)
+        for (int j = 0; j < N; ++j)
+            Q_out[i][j] = std::conj(B[j][i]);  // Q = B^H
+}
+
+inline void computeGivensComplexFx(const CFx& a, const CFx& b, CFx& c, CFx& s)
+{
+    Cpx ad = a.toDouble();
+    Cpx bd = b.toDouble();
+    double r = std::hypot(std::abs(ad), std::abs(bd));
+    if (r == 0.0) {
+        c = CFx::one();
+        s = CFx::zero();
+        return;
+    }
+    c = CFx(ad / r);
+    s = CFx(bd / r);
+}
+
+inline void applyGivensRowsComplexFx(CMat4f& A, int row1, int row2, int colStart,
+                                     const CFx& c, const CFx& s)
+{
+    CFx c_conj = c.conj();
+    CFx s_conj = s.conj();
+    for (int j = colStart; j < N; ++j) {
+        CFx x = A[row1][j];
+        CFx y = A[row2][j];
+        A[row1][j] = c_conj * x + s_conj * y;
+        A[row2][j] = (CFx::zero() - s) * x + c * y;
+    }
+}
+
+void qr_givens_complex_fx(CMat4f A, CMat4f B, CMat4f& R_out, CMat4f& Q_out)
+{
+    for (int col = 0; col < N; ++col) {
+        for (int row = N - 1; row > col; --row) {
+            CFx a = A[col][col];
+            CFx b = A[row][col];
+            if (b.r.v == 0 && b.i.v == 0) continue;
+
+            CFx c, s;
+            computeGivensComplexFx(a, b, c, s);
+
+            applyGivensRowsComplexFx(A, col, row, col, c, s);
+            applyGivensRowsComplexFx(B, col, row,     0, c, s);
+        }
+    }
+    R_out = A;
+
+    for (int i = 0; i < N; ++i)
+        for (int j = 0; j < N; ++j)
+            Q_out[i][j] = B[j][i].conj();  // Q = B^H
+}
+
+inline CMat4d fxToDouble(const CMat4f& A_fx)
+{
+    CMat4d A{};
+    for (int i = 0; i < N; ++i)
+        for (int j = 0; j < N; ++j)
+            A[i][j] = A_fx[i][j].toDouble();
+    return A;
+}
+
+inline CMat4d matMulComplex(const CMat4d& A, const CMat4d& B)
+{
+    CMat4d C{};
+    for (int i = 0; i < N; ++i) {
+        for (int j = 0; j < N; ++j) {
+            Cpx sum = 0.0;
+            for (int k = 0; k < N; ++k) {
+                sum += A[i][k] * B[k][j];
+            }
+            C[i][j] = sum;
+        }
+    }
+    return C;
+}
+
+inline double frobNormDiffComplex(const CMat4d& X, const CMat4d& Y)
+{
+    double sum = 0.0;
+    for (int i = 0; i < N; ++i)
+        for (int j = 0; j < N; ++j) {
+            Cpx d = X[i][j] - Y[i][j];
+            sum += std::norm(d);
+        }
+    return std::sqrt(sum);
+}
+
+template<std::size_t R, std::size_t C>
+void printMatComplex(const std::array<std::array<Cpx, C>, R>& M, const char* title)
+{
+    std::cout << title << "\n";
+    for (std::size_t i = 0; i < R; ++i) {
+        std::cout << "  ";
+        for (std::size_t j = 0; j < C; ++j) {
+            std::cout << "(" << std::setw(9) << M[i][j].real()
+                      << (M[i][j].imag() >= 0 ? "+" : "")
+                      << std::setw(9) << M[i][j].imag() << "j)"
+                      << (j + 1 == C ? "" : " ");
+        }
+        std::cout << "\n";
+    }
+}
+
+inline CMat4d makeRandomComplexMatrix(double lo, double hi, uint32_t seed)
+{
+    std::mt19937 rng(seed);
+    std::uniform_real_distribution<double> dist(lo, hi);
+    CMat4d A{};
+    for (int i = 0; i < N; ++i)
+        for (int j = 0; j < N; ++j)
+            A[i][j] = Cpx(dist(rng), dist(rng));
+    return A;
+}
+
+// ---------------------------
+// 7. 主程式：double vs Fx18_14 比較 + complex
 // ---------------------------
 
 int main()
 {
     std::cout << std::fixed << std::setprecision(8);
 
-    // 一個固定範例矩陣 A
-    Mat4d A {{
-        {{ 0.5,  0.2, -0.3,  0.7 }},
-        {{-0.1,  0.9,  0.4, -0.5 }},
-        {{ 0.3, -0.6,  0.8,  0.1 }},
-        {{ 0.7,  0.1,  0.2,  0.9 }}
-    }};
+    // ----- Complex 版本（改用隨機 A）-----
+    CMat4d AC = makeRandomComplexMatrix(-1.0, 1.0, /*seed=*/12345);
 
-    constexpr int K = 4;
+    // Print original A
+    printMatComplex<4,4>(AC,       "A (complex double)");
 
-    // B = I (4x4)
-    Mat4xKd<K> B{};
-    for (int i = 0; i < N; ++i) B[i][i] = 1.0;
+    CMat4d BC{};
+    for (int i = 0; i < N; ++i) BC[i][i] = Cpx(1.0, 0.0);
 
-    // --- double 版 QR ---
-    Mat4d R_d{};
-    Mat4xKd<K> C_d{};
-    qr_givens_double(A, B, R_d, C_d);
+    CMat4d RC{}, QC{};
+    qr_givens_complex_double(AC, BC, RC, QC);
+    CMat4d AC_recon = matMulComplex(QC, RC);
+    double err_c = frobNormDiffComplex(AC_recon, AC);
 
-    // Q_d = C_d^T
-    Mat4d Q_d{};
+    printMatComplex<4,4>(QC,        "\nQ (complex double)");
+    printMatComplex<4,4>(RC,        "R (complex double)");
+    printMatComplex<4,4>(AC_recon,  "Q*R (complex double)");
+    std::cout << "Complex double QR: ||Q*R - A||_F = " << err_c << "\n";
+
+    // Fx18_14 complex
+    CMat4f AC_fx{};
     for (int i = 0; i < N; ++i)
         for (int j = 0; j < N; ++j)
-            Q_d[i][j] = C_d[j][i];
+            AC_fx[i][j] = CFx(AC[i][j]);
 
-    // Q_d * R_d
-    Mat4xKd<N> A_recon_d = matMulDouble<N>(Q_d, R_d);
+    CMat4f BC_fx{};
+    for (int i = 0; i < N; ++i) BC_fx[i][i] = CFx::one();
 
-    // 把 A 也當成 4xK double 矩陣
-    Mat4xKd<N> A_as4xK{};
-    for (int i = 0; i < N; ++i)
-        for (int j = 0; j < N; ++j)
-            A_as4xK[i][j] = A[i][j];
+    CMat4f RC_fx{}, QC_fx{};
+    qr_givens_complex_fx(AC_fx, BC_fx, RC_fx, QC_fx);
 
-    double err_double = frobNormDiff<N>(A_as4xK, A_recon_d);
+    CMat4d QC_fx_d = fxToDouble(QC_fx);
+    CMat4d RC_fx_d = fxToDouble(RC_fx);
+    CMat4d AC_recon_fx = matMulComplex(QC_fx_d, RC_fx_d);
+    double err_c_fx = frobNormDiffComplex(AC_recon_fx, AC);
 
-    // 列印 double 結果
-    printMat<4,4>(A,        "A (double)");
-    printMat<4,4>(Q_d,      "Q (double)");
-    printMat<4,4>(R_d,      "R (double)");
-    printMat<4,4>(A_recon_d,"Q*R (double)");
-    std::cout << "\n";
-
-    // --- Fx18_14 + CORDIC 版 QR ---
-    Mat4f A_fx{};
-    Mat4xKf<K> B_fx{};
-
-    // double -> Fx18_14
-    for (int i = 0; i < N; ++i) {
-        for (int j = 0; j < N; ++j) {
-            A_fx[i][j] = Fx18_14(A[i][j]);
-        }
-        for (int j = 0; j < K; ++j) {
-            double val = B[i][j];
-            B_fx[i][j] = Fx18_14(val);
-        }
-    }
-
-    Mat4f R_fx{};
-    Mat4xKf<K> C_fx{};
-    qr_givens_fx<K>(A_fx, B_fx, R_fx, C_fx);
-
-    // Q_fx = C_fx^T (再轉 double)
-    Mat4d Q_fx_d{};
-    Mat4d R_fx_d = fxToDouble(R_fx);
-
-    for (int i = 0; i < N; ++i)
-        for (int j = 0; j < N; ++j)
-            Q_fx_d[i][j] = C_fx[j][i].toDouble();
-
-    Mat4xKd<N> A_recon_fx = matMulDouble<N>(Q_fx_d, R_fx_d);
-
-    double err_fx = frobNormDiff<N>(A_as4xK, A_recon_fx);
-
-    // 列印 fixed 結果 (轉回 double 顯示)
-    printMat<4,4>(Q_fx_d,      "Q (Fx18_14 -> double)");
-    printMat<4,4>(R_fx_d,      "R (Fx18_14 -> double)");
-    printMat<4,4>(A_recon_fx,  "Q*R (Fx18_14 -> double)");
-
-    std::cout << "Double QR:   ||Q*R - A||_F = " << err_double << "\n";
-    std::cout << "Fx18_14 QR:  ||Q*R - A||_F = " << err_fx << "\n";
+    printMatComplex<4,4>(QC_fx_d,       "\nQ (complex Fx18_14 -> double)");
+    printMatComplex<4,4>(RC_fx_d,       "R (complex Fx18_14 -> double)");
+    printMatComplex<4,4>(AC_recon_fx,   "Q*R (complex Fx18_14 -> double)");
+    std::cout << "Complex Fx18_14 QR: ||Q*R - A||_F = " << err_c_fx << "\n";
 
     return 0;
 }
