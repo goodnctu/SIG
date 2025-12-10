@@ -9,7 +9,7 @@
 constexpr int N = 4;
 
 // ---------------------------
-// 1. Fixed-point 類別 Fx18_14
+// 1. Fixed-point class Fx18_14
 // ---------------------------
 struct Fx18_14 {
     // Q3.14: 18-bit signed, 14 fraction bits
@@ -20,7 +20,7 @@ struct Fx18_14 {
     static constexpr int32_t MIN_RAW   = -(1 << (WORD_BITS - 1));       // -2^17
     static constexpr int32_t MAX_RAW   =  (1 << (WORD_BITS - 1)) - 1;   //  2^17-1
 
-    // ---- 建構 ----
+    // ---- Constructors ----
     Fx18_14() : v(0) {}
     explicit Fx18_14(int32_t raw, bool raw_tag) : v(saturate(raw)) {
         (void)raw_tag;
@@ -29,7 +29,7 @@ struct Fx18_14 {
 
     static Fx18_14 fromRaw(int32_t r) { return Fx18_14(r, true); }
 
-    // ---- 轉換 ----
+    // ---- Conversions ----
     static int32_t fromDouble(double x) {
         double scaled = x * static_cast<double>(1 << FRACTION_BITS);
         int64_t raw   = static_cast<int64_t>(std::llround(scaled));
@@ -40,18 +40,18 @@ struct Fx18_14 {
         return static_cast<double>(v) / static_cast<double>(1 << FRACTION_BITS);
     }
 
-    // ---- 常數 ----
+    // ---- Constants ----
     static Fx18_14 zero() { return fromRaw(0); }
     static Fx18_14 one()  { return fromRaw(1 << FRACTION_BITS); }
 
-    // ---- 飽和 ----
+    // ---- Saturation ----
     static int32_t saturate(int64_t raw) {
         if (raw > MAX_RAW) return MAX_RAW;
         if (raw < MIN_RAW) return MIN_RAW;
         return static_cast<int32_t>(raw);
     }
 
-    // ---- 基本運算 ----
+    // ---- Basic arithmetic ----
     Fx18_14 operator+(const Fx18_14 &o) const {
         int64_t raw = static_cast<int64_t>(v) + o.v;
         return fromRaw(saturate(raw));
@@ -84,7 +84,7 @@ struct Fx18_14 {
     // arithmetic shift right
     Fx18_14 shiftRight(int n) const {
         if (n <= 0) return *this;
-        int32_t raw = v >> n;    // 實務上是算術右移
+        int32_t raw = v >> n;    // arithmetic right shift in practice
         return fromRaw(raw);
     }
 
@@ -104,7 +104,7 @@ std::ostream &operator<<(std::ostream &os, const Fx18_14 &x) {
 }
 
 // ---------------------------
-// 2. 型別定義 (double 與 fixed)
+// 2. Type definitions (double and fixed)
 // ---------------------------
 using Mat4d = std::array<std::array<double,  N>, N>;
 using Mat4f = std::array<std::array<Fx18_14, N>, N>;
@@ -148,7 +148,7 @@ struct CFx {
 using CMat4f = std::array<std::array<CFx, N>, N>;
 
 // ---------------------------
-// 3. Double 版 Givens QR
+// 3. Double Givens QR
 // ---------------------------
 
 inline void computeGivensDouble(double a, double b, double &c, double &s)
@@ -278,7 +278,7 @@ void qr_givens_fx(Mat4f A, Mat4xKf<K> B, Mat4f &R_out, Mat4xKf<K> &C_out)
 }
 
 // ---------------------------
-// 5. 共用工具：乘法與誤差 norm
+// 5. Utilities: multiplication and error norm
 // ---------------------------
 
 template<int K>
@@ -310,7 +310,7 @@ double frobNormDiff(const Mat4xKd<K> &X, const Mat4xKd<K> &Y)
     return std::sqrt(sum);
 }
 
-// fixed-point 矩陣轉 double
+// fixed-point matrix to double
 Mat4d fxToDouble(const Mat4f &A_fx)
 {
     Mat4d A{};
@@ -330,7 +330,7 @@ Mat4xKd<K> fxToDouble(const Mat4xKf<K> &B_fx)
     return B;
 }
 
-// 簡單矩陣列印 (double)
+// Simple matrix print (double)
 template<std::size_t R, std::size_t C>
 void printMat(const std::array<std::array<double, C>, R>& M, const char* title)
 {
@@ -507,14 +507,14 @@ inline CMat4d makeRandomComplexMatrix(double lo, double hi, uint32_t seed)
 }
 
 // ---------------------------
-// 7. 主程式：double vs Fx18_14 比較 + complex
+// 7. Main: comparison + complex
 // ---------------------------
 
 int main()
 {
     std::cout << std::fixed << std::setprecision(8);
 
-    // ----- Complex 版本（改用隨機 A）-----
+    // ----- Complex version (random A) -----
     CMat4d AC = makeRandomComplexMatrix(-1.0, 1.0, /*seed=*/12345);
 
     // Print original A
