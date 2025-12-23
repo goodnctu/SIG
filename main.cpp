@@ -1326,7 +1326,7 @@ void test_sc_to_sc_cov(bool verbose) {
     const double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
     const double ns_per_elem = elems > 0 ? (ms * 1e6) / (static_cast<double>(elems) * kRepeats) : 0.0;
 
-    // ---- STL baseline (flat contiguous copy) ----
+    // ---- STL baseline #1 (flat contiguous copy) ----
     std::vector<std::complex<double>> stl_a(static_cast<size_t>(elems));
     std::vector<std::complex<double>> stl_b(static_cast<size_t>(elems));
     for (int l = 0; l < a.size(); ++l) {
@@ -1348,6 +1348,35 @@ void test_sc_to_sc_cov(bool verbose) {
     const double stl_ns_per_elem =
         elems > 0 ? (stl_ms * 1e6) / (static_cast<double>(elems) * kRepeats) : 0.0;
 
+    // ---- STL baseline #2 (3D-ish: vector of slices, each slice is contiguous r*c) ----
+    const int L = a.size();
+    const int R = a.row();
+    const int C = a.col();
+    const int slice_elems = R * C;
+    std::vector<std::vector<std::complex<double>>> stl3_a(L);
+    std::vector<std::vector<std::complex<double>>> stl3_b(L);
+    for (int l = 0; l < L; ++l) {
+        stl3_a[l].resize(slice_elems);
+        stl3_b[l].resize(slice_elems);
+        for (int r = 0; r < R; ++r) {
+            for (int c = 0; c < C; ++c) {
+                stl3_a[l][r * C + c] = a.v(l)(r, c).v;
+            }
+        }
+    }
+
+    const auto t4 = std::chrono::steady_clock::now();
+    for (int rep = 0; rep < kRepeats; ++rep) {
+        for (int l = 0; l < L; ++l) {
+            std::copy(stl3_a[l].begin(), stl3_a[l].end(), stl3_b[l].begin());
+        }
+        do_not_optimize_complex(stl3_b[rep % L][rep % slice_elems]);
+    }
+    const auto t5 = std::chrono::steady_clock::now();
+    const double stl3_ms = std::chrono::duration<double, std::milli>(t5 - t4).count();
+    const double stl3_ns_per_elem =
+        elems > 0 ? (stl3_ms * 1e6) / (static_cast<double>(elems) * kRepeats) : 0.0;
+
     // Quick sanity checks
     assert(b.v(0)(0, 0).v == a.v(0)(0, 0).v);
     assert(b.v(3)(1, 2).v == a.v(3)(1, 2).v);
@@ -1358,17 +1387,27 @@ void test_sc_to_sc_cov(bool verbose) {
               << std::setw(14) << "SIG (ms)"
               << std::setw(14) << "STL (ms)"
               << std::setw(14) << "SIG/STL" << '\n';
-    const double ratio = (stl_ms > 0.0) ? (ms / stl_ms) : 0.0;
-    std::cout << std::setw(12) << "to_sc"
+
+    const double ratio_flat = (stl_ms > 0.0) ? (ms / stl_ms) : 0.0;
+    std::cout << std::setw(12) << "to_sc(flat)"
               << std::setw(14) << std::fixed << std::setprecision(3) << ms
               << std::setw(14) << std::fixed << std::setprecision(3) << stl_ms
-              << std::setw(14) << std::fixed << std::setprecision(3) << ratio
+              << std::setw(14) << std::fixed << std::setprecision(3) << ratio_flat
+              << '\n';
+
+    const double ratio_slice = (stl3_ms > 0.0) ? (ms / stl3_ms) : 0.0;
+    std::cout << std::setw(12) << "to_sc(slice)"
+              << std::setw(14) << std::fixed << std::setprecision(3) << ms
+              << std::setw(14) << std::fixed << std::setprecision(3) << stl3_ms
+              << std::setw(14) << std::fixed << std::setprecision(3) << ratio_slice
               << '\n';
 
     if (verbose) {
         std::cout << "sample b(0,0,0)=" << b.v(0)(0, 0).v
                   << " b(3,1,2)=" << b.v(3)(1, 2).v << '\n';
-        std::cout << "ns/elem: sig=" << ns_per_elem << " stl=" << stl_ns_per_elem << '\n';
+        std::cout << "ns/elem: sig=" << ns_per_elem
+                  << " stl_flat=" << stl_ns_per_elem
+                  << " stl_slice=" << stl3_ns_per_elem << '\n';
     }
 }
 
