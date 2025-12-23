@@ -7,7 +7,7 @@ if [ "$SIG_USE_ITPP" != "0" ]; then
   EXTRA_DEFINES="-DSIG_USE_ITPP_SIG_FX_DOUBLE=1"
 fi
 
-g++ -std=c++17 -g -O0 main.cpp sig_test.cpp sig_vec.cpp sig_list.cpp sig_json_list.cpp sig_file.cpp sig_fx.cpp sig_json.cpp \
+g++ -std=c++17 -g -O0 main.cpp sig_test.cpp sig_vec.cpp sig_list.cpp sig_json_list.cpp sig_file.cpp sig_fx.cpp sig_json.cpp sig_itpp_cov.cpp \
   cordic.cpp qr2x2.cpp \
   quan_fxp/cpp/quan_fxp.cpp \
   -I/Users/hsindelin/Desktop/Fucking_Stupid_SIG/SIG \

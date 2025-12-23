@@ -68,7 +68,7 @@ inline void _set(itpp::Vec<itpp::Mat<S>>& v, A x){
     for(int l = 0; l < v.size(); ++l)
         for(int r = 0; r < v[0].rows(); ++r)
             for(int c = 0; c < v[0].cols(); ++c)
-                v[0](r,c).set(x);
+                v[l](r,c).set(x);
 }
 
 template<class S, class A>

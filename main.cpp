@@ -1,4 +1,5 @@
 #include "sig_vec.h"
+#include "sig_itpp_cov.h"
 #include "quan_fxp/header/quan_fxp.h"
 #include "cordic.h"
 #include "qr2x2.h"
@@ -1254,6 +1255,123 @@ void run_benchmarks() {
     print_section("Matrix (sb)", mat);
 }
 
+void test_sc_to_sc_cov(bool verbose) {
+    SIG::sc_c a;
+    SIG::sc_c b;
+
+    SIG::par_t par_a = SIG::par_();
+    par_a.name = SIG::name_("cov", "a");
+    par_a.dim = SIG::dim_(4, 4, 4096); // r=2, c=3, l=4
+    par_a.fx = SIG::fx_(true, SIG::Signed, 17, 13, SIG::Sat, SIG::Rnd); // disable fx for exact equality checks
+    par_a.file = SIG::fi_(SIG::ff_off);
+    a.set(par_a);
+
+    SIG::par_t par_b = par_a;
+    par_b.name = SIG::name_("cov", "b");
+    b.set(par_b);
+
+    for (int l = 0; l < a.size(); ++l) {
+        for (int r = 0; r < a.row(); ++r) {
+            for (int c = 0; c < a.col(); ++c) {
+                // Circular-symmetric complex Gaussian: Re/Im ~ N(0, 1/2)
+                static thread_local std::mt19937_64 rng(0xC0FFEEULL);
+                static thread_local std::normal_distribution<double> nd(0.0, 1.0 / std::sqrt(2.0));
+
+                const int tb = par_a.fx.tb;
+                const int fb = par_a.fx.fb;
+                const bool is_signed = (par_a.fx.s != SIG::Unsigned);
+                const double scale = std::ldexp(1.0, fb);
+                const double inv_scale = std::ldexp(1.0, -fb);
+
+                auto quantize_fx = [&](double x) -> double {
+                    // round-to-nearest, symmetric saturation
+                    long long q = static_cast<long long>(std::llround(x * scale));
+                    if (is_signed) {
+                        const long long max_q = (1LL << (tb - 1)) - 1;
+                        const long long min_q = -max_q;
+                        if (q > max_q) q = max_q;
+                        if (q < min_q) q = min_q;
+                    } else {
+                        const long long max_q = (tb >= 63) ? (std::numeric_limits<long long>::max)() : ((1LL << tb) - 1);
+                        if (q < 0) q = 0;
+                        if (q > max_q) q = max_q;
+                    }
+                    return static_cast<double>(q) * inv_scale;
+                };
+
+                const double re = quantize_fx(nd(rng));
+                const double im = quantize_fx(nd(rng));
+
+                // Write directly to .v so we control quantization explicitly (works with dump=false paths).
+                a.v(l)(r, c).v = std::complex<double>(re, im);
+            }
+        }
+    }
+
+    constexpr int kRepeats = 100;
+    const long long elems = 1LL * a.size() * a.row() * a.col();
+
+    // ---- SIG _to_sc benchmark ----
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int rep = 0; rep < kRepeats; ++rep) {
+        _to_sc(a, b, /*dump=*/false);
+        // Make the copy observable so the optimizer can't "prove" it's unused.
+        // (Index changes with rep to prevent hoisting.)
+        const int l = rep % a.size();
+        const int r = (rep / a.size()) % a.row();
+        const int c = (rep / (a.size() * a.row())) % a.col();
+        do_not_optimize_complex(b.v(l)(r, c).v);
+    }
+    const auto t1 = std::chrono::steady_clock::now();
+    const double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    const double ns_per_elem = elems > 0 ? (ms * 1e6) / (static_cast<double>(elems) * kRepeats) : 0.0;
+
+    // ---- STL baseline (flat contiguous copy) ----
+    std::vector<std::complex<double>> stl_a(static_cast<size_t>(elems));
+    std::vector<std::complex<double>> stl_b(static_cast<size_t>(elems));
+    for (int l = 0; l < a.size(); ++l) {
+        for (int r = 0; r < a.row(); ++r) {
+            for (int c = 0; c < a.col(); ++c) {
+                const long long idx = (static_cast<long long>(l) * a.row() + r) * a.col() + c;
+                stl_a[static_cast<size_t>(idx)] = a.v(l)(r, c).v;
+            }
+        }
+    }
+
+    const auto t2 = std::chrono::steady_clock::now();
+    for (int rep = 0; rep < kRepeats; ++rep) {
+        std::copy(stl_a.begin(), stl_a.end(), stl_b.begin());
+        do_not_optimize_complex(stl_b[static_cast<size_t>(rep) % stl_b.size()]);
+    }
+    const auto t3 = std::chrono::steady_clock::now();
+    const double stl_ms = std::chrono::duration<double, std::milli>(t3 - t2).count();
+    const double stl_ns_per_elem =
+        elems > 0 ? (stl_ms * 1e6) / (static_cast<double>(elems) * kRepeats) : 0.0;
+
+    // Quick sanity checks
+    assert(b.v(0)(0, 0).v == a.v(0)(0, 0).v);
+    assert(b.v(3)(1, 2).v == a.v(3)(1, 2).v);
+
+    std::cout << "\n== sc_to_sc Benchmarks (" << kRepeats << " repeats, "
+              << a.size() << "x" << a.row() << "x" << a.col() << ") ==\n";
+    std::cout << std::setw(12) << "Operation"
+              << std::setw(14) << "SIG (ms)"
+              << std::setw(14) << "STL (ms)"
+              << std::setw(14) << "SIG/STL" << '\n';
+    const double ratio = (stl_ms > 0.0) ? (ms / stl_ms) : 0.0;
+    std::cout << std::setw(12) << "to_sc"
+              << std::setw(14) << std::fixed << std::setprecision(3) << ms
+              << std::setw(14) << std::fixed << std::setprecision(3) << stl_ms
+              << std::setw(14) << std::fixed << std::setprecision(3) << ratio
+              << '\n';
+
+    if (verbose) {
+        std::cout << "sample b(0,0,0)=" << b.v(0)(0, 0).v
+                  << " b(3,1,2)=" << b.v(3)(1, 2).v << '\n';
+        std::cout << "ns/elem: sig=" << ns_per_elem << " stl=" << stl_ns_per_elem << '\n';
+    }
+}
+
 } // namespace
 
 int main()
@@ -1263,6 +1381,8 @@ int main()
     const bool verbose_cordic = env_flag_enabled("SIG_VERBOSE_CORDIC");
     const bool verbose_qr = env_flag_enabled("SIG_VERBOSE_QR");
     const bool verbose_complex = env_flag_enabled("SIG_VERBOSE_COMPLEX");
+    const bool enable_sc_to_sc_test = env_flag_enabled("SIG_TEST_SC_TO_SC");
+    const bool verbose_sc_to_sc = env_flag_enabled("SIG_VERBOSE_SC_TO_SC");
     const bool enable_new_bench = env_flag_enabled("SIG_ENABLE_CORDIC_QR_BENCH", true);
     const bool enable_complex_bench = env_flag_enabled("SIG_ENABLE_COMPLEX_BENCH", true);
 
@@ -1273,6 +1393,9 @@ int main()
     run_cqr4x4_tests(verbose_qr);  // Complex QR 4x4 tests
     run_complex_mul_tests(verbose_complex);
     run_complex_fir_tests(verbose_complex);
+    if (enable_sc_to_sc_test) {
+        test_sc_to_sc_cov(verbose_sc_to_sc);
+    }
     if (enable_complex_bench) {
         run_complex_benchmarks();
     }
