@@ -9,6 +9,7 @@
 #define _SIG_FX_H_
 
 #include "sig_com.h"
+#include "sig_quant.h"
 #include <itpp/itfixed.h>
 #include <math.h>
 
@@ -18,32 +19,34 @@
 
 namespace SIG{
 
-itpp::e_mode to_emode(su_t s);
-itpp::o_mode to_omode(msb_t o);
-itpp::q_mode to_qmode(lsb_t q);
+// Every sig_fx also has run_block(x, n): run() on n contiguous values, in place.
 
 template<class T>
 class sig_fx{
     fx_t _ctrl;
-    itpp::Fix _fix;
+    fx_quant _quant;
 public:
     bool en(){ return _ctrl.en; }
     void set(const fx_t& fx)
     {
         _ctrl = fx;
         if(_ctrl.en)
-            //_fix = itpp::Fix(0.0, 0, _ctrl.tb, to_emode(_ctrl.s), to_omode(_ctrl.o), to_qmode(_ctrl.q));
-            _fix.set(_ctrl.tb, to_emode(_ctrl.s), to_omode(_ctrl.o), to_qmode(_ctrl.q));
+            _quant.set(_ctrl);
     }
 
     void run(T& out, const T& in)
     {
-        if(_ctrl.en){
-            _fix.set(in, _ctrl.fb);
-            out = _fix.unfix();
-        }
+        if(_ctrl.en)
+            out = _quant.itpp_rules(in);
         else
             out = in;
+    }
+
+    void run_block(T* x, int n)
+    {
+        if(_ctrl.en)
+            for(int i = 0; i < n; ++i)
+                x[i] = _quant.itpp_rules(x[i]);
     }
 
     const fx_t& get_fx() const
@@ -79,6 +82,12 @@ public:
         }
     }
 
+    void run_block(double* x, int n)
+    {
+        for (int i = 0; i < n; ++i)
+            run(x[i], x[i]);
+    }
+
     const fx_t& get_fx() const { return _ctrl; }
 };
 
@@ -87,70 +96,23 @@ public:
 template<>
 class sig_fx<double> {
     fx_t _ctrl;
-    itpp::Fix _fix;
-    double _max_val;
-    double _min_val;
-    double _scale_factor;
-    double _inv_scale_factor;
+    fx_quant _quant;
 
 public:
     bool en() { return _ctrl.en; }
     void set(const fx_t& fx)
     {
         _ctrl = fx;
-        if (_ctrl.en) {
-            _fix.set(_ctrl.tb, to_emode(_ctrl.s), to_omode(_ctrl.o), to_qmode(_ctrl.q));
-
-            _scale_factor = std::pow(2.0, _ctrl.fb);
-            _inv_scale_factor = 1.0 / _scale_factor;
-
-            if (_ctrl.s == Unsigned) {
-                _min_val = 0.0;
-                _max_val = (std::pow(2.0, _ctrl.tb) - 1.0) * _inv_scale_factor;
-            } else {
-                double max_int = std::pow(2.0, _ctrl.tb - 1);
-                _min_val = -max_int * _inv_scale_factor;
-                _max_val = (max_int - 1.0) * _inv_scale_factor;
-            }
-        }
+        if (_ctrl.en)
+            _quant.set(_ctrl);
     }
 
-    void run(double& out, const double& in)
+    void run(double& out, const double& in) { out = _ctrl.en ? _quant.run(in) : in; }
+
+    void run_block(double* x, int n)
     {
-        if (!_ctrl.en) {
-            out = in;
-            return;
-        }
-
-        double scaled = in * _scale_factor;
-
-        double rounded;
-        if (_ctrl.q == Rnd) {
-            rounded = std::floor(scaled + 0.5);
-        } else if (_ctrl.q == Trun) {
-            rounded = std::floor(scaled);
-        } else if (_ctrl.q == Trun_Zero) {
-            rounded = (scaled >= 0) ? std::floor(scaled) : std::ceil(scaled);
-        } else {
-            _fix.set(in, _ctrl.fb);
-            out = _fix.unfix();
-            return;
-        }
-
-        double final_val = rounded * _inv_scale_factor;
-
-        if (_ctrl.o == Sat) {
-            if (final_val > _max_val) out = _max_val;
-            else if (final_val < _min_val) out = _min_val;
-            else out = final_val;
-        } else {
-            if (final_val > _max_val || final_val < _min_val) {
-                _fix.set(in, _ctrl.fb);
-                out = _fix.unfix();
-            } else {
-                out = final_val;
-            }
-        }
+        if (_ctrl.en)
+            _quant.run_block(x, n);
     }
 
     const fx_t& get_fx() const { return _ctrl; }
@@ -185,6 +147,12 @@ public:
             out = in;
     }
 
+    void run_block(uint64_t* x, int n)
+    {
+        for(int i = 0; i < n; ++i)
+            run(x[i], x[i]);
+    }
+
     const fx_t& get_fx() const
     {
         return _ctrl;
@@ -218,6 +186,12 @@ public:
         }
     }
 
+    void run_block(std::complex<double>* x, int n)
+    {
+        for (int i = 0; i < n; ++i)
+            run(x[i], x[i]);
+    }
+
     const fx_t& get_fx() const { return _ctrl; }
 };
 
@@ -226,89 +200,30 @@ public:
 template<>
 class sig_fx<std::complex<double>> {
     fx_t _ctrl;
-    itpp::CFix _fix;
-    double _max_val;
-    double _min_val;
-    double _scale_factor;
-    double _inv_scale_factor;
-
-    bool quantize_component(double value, double& out_component)
-    {
-        double scaled = value * _scale_factor;
-
-        double rounded;
-        if (_ctrl.q == Rnd) {
-            rounded = std::floor(scaled + 0.5);
-        } else if (_ctrl.q == Trun) {
-            rounded = std::floor(scaled);
-        } else if (_ctrl.q == Trun_Zero) {
-            rounded = (scaled >= 0) ? std::floor(scaled) : std::ceil(scaled);
-        } else {
-            return false;
-        }
-
-        double final_val = rounded * _inv_scale_factor;
-
-        if (_ctrl.o == Sat) {
-            if (final_val > _max_val) {
-                out_component = _max_val;
-            } else if (final_val < _min_val) {
-                out_component = _min_val;
-            } else {
-                out_component = final_val;
-            }
-            return true;
-        }
-
-        if (final_val > _max_val || final_val < _min_val) {
-            return false;
-        }
-
-        out_component = final_val;
-        return true;
-    }
+    fx_quant _quant;
 
 public:
     bool en() { return _ctrl.en; }
     void set(const fx_t& fx)
     {
         _ctrl = fx;
-        if (_ctrl.en) {
-            _fix.set(_ctrl.tb, to_emode(_ctrl.s), to_omode(_ctrl.o), to_qmode(_ctrl.q));
-
-            _scale_factor = std::pow(2.0, _ctrl.fb);
-            _inv_scale_factor = 1.0 / _scale_factor;
-
-            if (_ctrl.s == Unsigned) {
-                _min_val = 0.0;
-                _max_val = (std::pow(2.0, _ctrl.tb) - 1.0) * _inv_scale_factor;
-            } else {
-                double max_int = std::pow(2.0, _ctrl.tb - 1);
-                _min_val = -max_int * _inv_scale_factor;
-                _max_val = (max_int - 1.0) * _inv_scale_factor;
-            }
-        }
+        if (_ctrl.en)
+            _quant.set(_ctrl);
     }
 
     void run(std::complex<double>& out, const std::complex<double>& in)
     {
-        if (!_ctrl.en) {
-            out = in;
-            return;
-        }
+        double re = in.real();
+        double im = in.imag();
+        if (_ctrl.en)
+            _quant.run_pair(re, im);
+        out = std::complex<double>(re, im);
+    }
 
-        double real_out;
-        double imag_out;
-        bool real_ok = quantize_component(in.real(), real_out);
-        bool imag_ok = quantize_component(in.imag(), imag_out);
-
-        if (real_ok && imag_ok) {
-            out = std::complex<double>(real_out, imag_out);
-            return;
-        }
-
-        _fix.set(in, _ctrl.fb);
-        out = _fix.unfix();
+    void run_block(std::complex<double>* x, int n)
+    {
+        if (_ctrl.en)
+            _quant.run_block_pair(reinterpret_cast<double*>(x), 2 * n);
     }
 
     const fx_t& get_fx() const { return _ctrl; }
@@ -331,6 +246,7 @@ public:
     }
 
     void run(bool& out, const bool& in){ out = in; }
+    void run_block(bool*, int){}
     const fx_t& get_fx() const { return _ctrl; }
 };
 

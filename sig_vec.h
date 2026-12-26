@@ -24,11 +24,7 @@ inline int idx(int r, int c, int Col){
 
 template<class S>
 void _alloc(std::vector<S>& v, int len){
-    S s;
-    v.clear();
-    v.reserve(len);
-    for(int k = 0; k < len; ++k)
-        v.push_back(s);
+    v.assign(len, S());
 }
 
 template<class S, class A>
@@ -38,45 +34,49 @@ inline void _set(S& x, A y){
 
 template<class S, class A>
 inline void _set(itpp::Vec<S>& v, A x){
+    S* const d = v._data();
     for(int k = 0; k < v.size(); ++k)
-        v[k].set(x);
+        d[k].set(x);
 }
-
-template<class S, class A>
-inline void _set(itpp::Vec<S>& v, std::vector<A>& x){
-    for(int k = 0; k < v.size(); ++k)
-        v[k].set(x[k]);
-}
-
 
 template<class S, class A>
 inline void _set(itpp::Mat<S>& v, A x){
-    for(int r = 0; r < v.rows(); ++r)
-        for(int c = 0; c < v.cols(); ++c)
-            v(r,c).set(x);
-}
-
-template<class S, class A>
-inline void _set(itpp::Mat<S>& v, std::vector<A>& x){
-    for(int r = 0; r < v.rows(); ++r)
-        for(int c = 0; c < v.cols(); ++c)
-            v(r,c).set(x[idx(r, c, v.cols())]);
+    S* const d = v._data();
+    const int n = v.rows() * v.cols();
+    for(int k = 0; k < n; ++k)
+        d[k].set(x);
 }
 
 template<class S, class A>
 inline void _set(itpp::Vec<itpp::Mat<S>>& v, A x){
     for(int l = 0; l < v.size(); ++l)
-        for(int r = 0; r < v[0].rows(); ++r)
-            for(int c = 0; c < v[0].cols(); ++c)
-                v[l](r,c).set(x);
+        _set(v[l], x);
+}
+
+// Attach the formats in x to the elements of v.  x holds either one entry for
+// all the elements or one entry per element.
+template<class S, class A>
+inline void _set(itpp::Vec<S>& v, std::vector<A>& x){
+    const bool shared = x.size() == 1;
+    for(int k = 0; k < v.size(); ++k)
+        v[k].set(x[shared ? 0 : k]);
+}
+
+template<class S, class A>
+inline void _set(itpp::Mat<S>& v, std::vector<A>& x){
+    const bool shared = x.size() == 1;
+    for(int c = 0; c < v.cols(); ++c)
+        for(int r = 0; r < v.rows(); ++r)
+            v(r,c).set(x[shared ? 0 : idx(r, c, v.cols())]);
 }
 
 template<class S, class A>
 inline void _set(itpp::Vec<itpp::Mat<S>>& v, std::vector<A>& x){
+    const bool shared = x.size() == 1;
     for(int l = 0; l < v.size(); ++l)
-        for(int r = 0; r < v[0].rows(); ++r)
-            for(int c = 0; c < v[0].cols(); ++c)
-                v(l)(r,c).set(x[idx(r,c,l, v[0].rows(), v[0].cols())]);
+        for(int c = 0; c < v[0].cols(); ++c)
+            for(int r = 0; r < v[0].rows(); ++r)
+                v(l)(r,c).set(x[shared ? 0 : idx(r,c,l, v[0].rows(), v[0].cols())]);
 }
 
 
@@ -85,7 +85,7 @@ class sig_base{
     par_t _ctrl;
     sig_fx<T> _fx;
     std::vector<sig_file<T>> _file;
-    std::vector<sig_op<T>> _op;
+    std::vector<sig_op<T>> _op;     // one for all elements, or one per element
 
     void _regular_dump();
     void _alloc_file();
@@ -158,10 +158,7 @@ class sa : public sig_base<T>{
     T reset_val;
 
     void _fill(const T& value){
-        const int len = v.size();
-        for(int idx = 0; idx < len; ++idx){
-            v[idx].v = value;
-        }
+        se_set_raw(v._data(), v.size(), value);
     }
 
 public:
@@ -205,8 +202,9 @@ public:
             v.set_size(this->par().dim.l, false);
             _set(v, this->op());
         }
-        for(int l = 0; l < in.length(); ++l)
-            v[l] = in[l];
+        it_assert_debug(in.length() <= v.size(), "sa::operator=(): Wrong size");
+        const T* const x = in._data();
+        se_apply(v._data(), in.length(), [=](int l){ return x[l]; });
         return *this;
     }
 
@@ -222,6 +220,10 @@ class sb : public sig_base<T>{
     void _fill(const T& value){
         const int rows = this->row();
         const int cols = this->col();
+        if(v.rows() == rows && v.cols() == cols){
+            se_set_raw(v._data(), rows * cols, value);
+            return;
+        }
         for(int r = 0; r < rows; ++r){
             for(int c = 0; c < cols; ++c){
                 v(r,c).v = value;
@@ -268,6 +270,12 @@ public:
         if(this->col() < in.cols()){
             v.set_size(in.rows(), in.cols(), false);
             _set(v, this->op());
+        }
+        const int n = in.rows() * in.cols();
+        if(v.rows() == in.rows() && v.cols() == in.cols() && !se_dumping(v._data(), n)){
+            const T* const x = in._data();
+            se_apply(v._data(), n, [=](int k){ return x[k]; });
+            return *this;
         }
         for(int r = 0; r < in.rows(); ++r)
             for(int c = 0; c < in.cols(); ++c)

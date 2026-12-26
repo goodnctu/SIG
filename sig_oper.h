@@ -9,9 +9,30 @@
 #define _SIG_OPER_H_
 
 #include "sig_elm.h"
+#include "sig_bulk.h"
 #include <itpp/base/vec.h>
 
 namespace SIG{
+
+// out[k] = f(out[k], k) for every element, k = index in storage order
+template<class T, class F>
+inline void _update(itpp::Vec<se<T>>& out, F f){
+    se<T>* const d = out._data();
+    se_apply(d, out.size(), [=](int k){ return f(d[k].v, k); });
+}
+
+template<class T, class F>
+inline void _update(itpp::Mat<se<T>>& out, F f){
+    se<T>* const d = out._data();
+    const int rows = out.rows(), cols = out.cols();
+    if(se_dumping(d, rows * cols)){     // the dump is written row by row
+        for(int r=0; r<rows; r++)
+            for(int c=0; c<cols; c++)
+                d[r + c*rows] = static_cast<T>(f(d[r + c*rows].v, r + c*rows));
+    }
+    else
+        se_apply(d, rows * cols, [=](int k){ return f(d[k].v, k); });
+}
 
 template<class T>
 inline itpp::Vec<se<T>>& operator+(itpp::Vec<se<T>>& a, itpp::Vec<se<T>>& b){
@@ -25,8 +46,8 @@ template<class T, typename A>
 inline itpp::Vec<se<T>>& operator+(itpp::Vec<se<T>>& a, A b){
     static itpp::Vec<se<T>> out;
     out = a;
-    for(int k=0; k<out.size(); k++)
-        out[k] += (T)b;
+    const T t = (T)b;
+    _update(out, [=](const T& x, int){ return x + t; });
     return out;
 }
 
@@ -34,8 +55,8 @@ template<class T, typename A>
 inline itpp::Vec<se<T>>& operator+(A a, itpp::Vec<se<T>>& b){
     static itpp::Vec<se<T>> out;
     out = b;
-    for(int k=0; k<out.size(); k++)
-        out[k] += (T)a;
+    const T t = (T)a;
+    _update(out, [=](const T& x, int){ return x + t; });
     return out;
 }
 
@@ -51,8 +72,8 @@ template<class T, class A>
 inline itpp::Vec<se<T>>& operator-(itpp::Vec<se<T>>& a, A b){
     static itpp::Vec<se<T>> out;
     out = a;
-    for(int k=0; k<out.size(); k++)
-        out[k] -= (T)b;
+    const T t = (T)b;
+    _update(out, [=](const T& x, int){ return x - t; });
     return out;
 }
 
@@ -60,8 +81,9 @@ template<class T, class A>
 inline itpp::Vec<se<T>>& operator-(A a, itpp::Vec<se<T>>& b){
     static itpp::Vec<se<T>> out;
     out.set_size(b.size(), false);
-    for(int k=0; k<out.size(); k++)
-        out[k] = static_cast<T>(a) - b[k].v;
+    const T t = static_cast<T>(a);
+    const se<T>* const y = b._data();
+    _update(out, [=](const T&, int k){ return t - y[k].v; });
     return out;
 }
 
@@ -70,12 +92,12 @@ inline itpp::Vec<se<T>>& operator*(itpp::Vec<se<T>>& a, itpp::Vec<se<T>>& b){
     static itpp::Vec<se<T>> out;
     if(a.size() > b.size()){
         out = b;
-        for(int k=0; k<out.size(); k++)
-            out[k] *= a[k];
+        const se<T>* const y = a._data();
+        _update(out, [=](const T& x, int k){ return x * y[k].v; });
     }else{
         out = a;
-        for(int k=0; k<out.size(); k++)
-            out[k] *= b[k];
+        const se<T>* const y = b._data();
+        _update(out, [=](const T& x, int k){ return x * y[k].v; });
     }
     return out;
 }
@@ -84,8 +106,8 @@ template<class T, class A>
 inline itpp::Vec<se<T>>& operator*(itpp::Vec<se<T>>& a, A b){
     static itpp::Vec<se<T>> out;
     out = a;
-    for(int k=0; k<out.size(); k++)
-        out[k] *= (T)b;
+    const T t = (T)b;
+    _update(out, [=](const T& x, int){ return x * t; });
     return out;
 }
 
@@ -93,8 +115,8 @@ template<class T, class A>
 inline itpp::Vec<se<T>>& operator*(A a, itpp::Vec<se<T>>& b){
     static itpp::Vec<se<T>> out;
     out = b;
-    for(int k=0; k<out.size(); k++)
-        out[k] *= (T)a;
+    const T t = (T)a;
+    _update(out, [=](const T& x, int){ return x * t; });
     return out;
 }
 
@@ -107,8 +129,10 @@ inline itpp::Vec<se<T>>& operator/(itpp::Vec<se<T>>& a, itpp::Vec<se<T>>& b){
             out[k] /= b[k];
     }else{
         out.set_size(b.size(), false);
-        for(int k=0; k<out.size(); k++)
-            out[k] = a[k] / b[k];
+        it_assert_debug(a.size() == b.size(), "operator/(): Wrong sizes");
+        const se<T>* const x = a._data();
+        const se<T>* const y = b._data();
+        _update(out, [=](const T&, int k){ return x[k].v / y[k].v; });
     }
     return out;
 }
@@ -117,8 +141,8 @@ template<class T, class A>
 inline itpp::Vec<se<T>>& operator/(itpp::Vec<se<T>>& a, A b){
     static itpp::Vec<se<T>> out;
     out = a;
-    for(int k=0; k<out.size(); k++)
-        out[k] /= (T)b;
+    const T t = (T)b;
+    _update(out, [=](const T& x, int){ return x / t; });
     return out;
 }
 
@@ -126,8 +150,9 @@ template<class T, class A>
 inline itpp::Vec<se<T>>& operator/(A a, itpp::Vec<se<T>>& b){
     static itpp::Vec<se<T>> out;
     out.set_size(b.size(), false);
-    for(int k=0; k<out.size(); k++)
-        out[k] = static_cast<T>(a) / b[k].v;
+    const T t = static_cast<T>(a);
+    const se<T>* const y = b._data();
+    _update(out, [=](const T&, int k){ return t / y[k].v; });
     return out;
 }
 
@@ -143,9 +168,8 @@ template<class T, typename A>
 inline itpp::Mat<se<T>>& operator+(itpp::Mat<se<T>>& a, A b){
     static itpp::Mat<se<T>> out;
     out = a;
-    for(int r=0; r<out.rows(); r++)
-        for(int c=0; c<out.cols(); c++)
-            out(r,c) += (T)b;
+    const T t = (T)b;
+    _update(out, [=](const T& x, int){ return x + t; });
     return out;
 }
 
@@ -153,9 +177,8 @@ template<class T, typename A>
 inline itpp::Mat<se<T>>& operator+(A a, itpp::Mat<se<T>>& b){
     static itpp::Mat<se<T>> out;
     out = b;
-    for(int r=0; r<out.rows(); r++)
-        for(int c=0; c<out.cols(); c++)
-            out(r,c) += (T)a;
+    const T t = (T)a;
+    _update(out, [=](const T& x, int){ return x + t; });
     return out;
 }
 
@@ -171,18 +194,23 @@ template<class T, class A>
 inline itpp::Mat<se<T>>& operator-(itpp::Mat<se<T>>& a, A b){
     static itpp::Mat<se<T>> out;
     out = a;
-    for(int r=0; r<out.rows(); r++)
-        for(int c=0; c<out.cols(); c++)
-            out(r,c) -= (T)b;
+    const T t = (T)b;
+    _update(out, [=](const T& x, int){ return x - t; });
     return out;
 }
 
 template<class T, class A>
 inline itpp::Mat<se<T>>& operator-(A a, itpp::Mat<se<T>>& b){
     static itpp::Mat<se<T>> out(b.rows(), b.cols());
-    for(int r=0; r<out.rows(); r++)
-        for(int c=0; c<out.cols(); c++)
-            out(r,c) = static_cast<T>(a) - b(r,c).v;
+    if(out.rows() == b.rows() && out.cols() == b.cols()){
+        const T t = static_cast<T>(a);
+        const se<T>* const y = b._data();
+        _update(out, [=](const T&, int k){ return t - y[k].v; });
+    }
+    else
+        for(int r=0; r<out.rows(); r++)
+            for(int c=0; c<out.cols(); c++)
+                out(r,c) = static_cast<T>(a) - b(r,c).v;
     return out;
 }
 
@@ -207,9 +235,8 @@ template<class T, class A>
 inline itpp::Mat<se<T>>& operator*(A a, itpp::Mat<se<T>>& b){
     static itpp::Mat<se<T>> out;
     out = b;
-    for(int r=0; r<out.rows(); r++)
-        for(int c=0; c<out.cols(); c++)
-            out(r,c) *= (T)a;
+    const T t = (T)a;
+    _update(out, [=](const T& x, int){ return x * t; });
     return out;
 }
 
@@ -225,18 +252,23 @@ template<class T, class A>
 inline itpp::Mat<se<T>>& operator/(itpp::Mat<se<T>>& a, A b){
     static itpp::Mat<se<T>> out;
     out = a;
-    for(int r=0; r<out.rows(); r++)
-        for(int c=0; c<out.cols(); c++)
-            out(r,c) /= (T)b;
+    const T t = (T)b;
+    _update(out, [=](const T& x, int){ return x / t; });
     return out;
 }
 
 template<class T, class A>
 inline itpp::Mat<se<T>>& operator/(A a, itpp::Mat<se<T>>& b){
     static itpp::Mat<se<T>> out(b.rows(), b.cols());
-    for(int r=0; r<out.rows(); r++)
-        for(int c=0; c<out.cols(); c++)
-            out(r,c) = static_cast<T>(a) / b(r,c).v;
+    if(out.rows() == b.rows() && out.cols() == b.cols()){
+        const T t = static_cast<T>(a);
+        const se<T>* const y = b._data();
+        _update(out, [=](const T&, int k){ return t / y[k].v; });
+    }
+    else
+        for(int r=0; r<out.rows(); r++)
+            for(int c=0; c<out.cols(); c++)
+                out(r,c) = static_cast<T>(a) / b(r,c).v;
     return out;
 }
 
@@ -300,10 +332,9 @@ inline void _mpy(itpp::Vec< itpp::Mat<se<T>> >& out, itpp::Vec< itpp::Mat<se<T>>
 
 template<class T, typename A>
 inline void _mpy(itpp::Vec< itpp::Mat<se<T>> >& out, A in){
+    const T t = (T)in;
     for(int k=0; k<out.size(); k++)
-        for(int r=0; r<out[k].rows(); r++)
-            for(int c=0; c<out[k].cols(); c++)
-                out[k](r,c) *= (T)in;
+        _update(out[k], [=](const T& x, int){ return x * t; });
 }
 
 template<class T>

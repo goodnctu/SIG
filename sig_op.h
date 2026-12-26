@@ -77,6 +77,31 @@ public:
 #endif
     }
 
+    // assign() on n contiguous values, in place and in order
+    void assign_block(T* x, int n)
+    {
+#if defined(FX_OVERFLOW_CHECK_REPORT)
+        for(int i = 0; i < n; ++i)
+            assign(x[i]);
+#else
+        if(_fix->en())
+            _fix->run_block(x, n);
+        if(dumping())
+            for(int i = 0; i < n; ++i)
+                _file->write(x[i]);
+#endif
+    }
+
+    // true if assigned values are also written to a file
+    bool dumping() const
+    {
+#ifndef SKIP_FW
+        return _file != nullptr && _file->en();
+#else
+        return false;
+#endif
+    }
+
     const fx_t& get_fx() const{
         return _fix->get_fx();
     }
@@ -101,6 +126,31 @@ public:
         if(_file != nullptr && _file->en()){
             _file->write(in);
         }
+#endif
+    }
+
+    // assign() on n contiguous values, in place and in order
+    void assign_block(std::complex<double>* x, int n)
+    {
+#if defined(FX_OVERFLOW_CHECK_REPORT)
+        for(int i = 0; i < n; ++i)
+            assign(x[i]);
+#else
+        if(_fix->en())
+            _fix->run_block(x, n);
+        if(dumping())
+            for(int i = 0; i < n; ++i)
+                _file->write(x[i]);
+#endif
+    }
+
+    // true if assigned values are also written to a file
+    bool dumping() const
+    {
+#ifndef SKIP_FW
+        return _file != nullptr && _file->en();
+#else
+        return false;
 #endif
     }
 

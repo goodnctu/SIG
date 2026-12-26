@@ -178,7 +178,10 @@ void sig_base<T>::set_par(par_t p)
     _ctrl = p;
     _fx.set(_ctrl.fx);
 
-    size_t vol = _ctrl.dim.c * _ctrl.dim.l * _ctrl.dim.r;
+    // Without a file, or with one file for the whole signal, all the elements can
+    // share a single sig_op.
+    const bool shared = !_ctrl.file.t_format || _ctrl.file.t_dump == w0 || _ctrl.file.t_dump == w_def;
+    size_t vol = shared ? 1 : _ctrl.dim.c * _ctrl.dim.l * _ctrl.dim.r;
     _alloc(_op, vol);
 
 #if 0

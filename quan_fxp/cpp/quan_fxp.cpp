@@ -21,15 +21,12 @@ QZ_OBJ QUAN::set_qz(const enum Sign_type &sign_type, const int &ibw, const int &
 
 int QUAN::quan(const int &quan_in, const QZ_OBJ &qz_obj) {
 
-	double quan_out = 0.0;
-	QZ_OBJ qz_obj_cpy = qz_obj;
-	qz_obj_cpy.btr_enb = false;
-	quan_out = quan((double)quan_in, qz_obj_cpy, "");
-
-	return (int)quan_out;
+	return (int)quan(static_cast<double> (quan_in), qz_obj);
 }
 
-double QUAN::quan(const double &quan_in, const QZ_OBJ &qz_obj) {
+// Same as quan(double, QZ_OBJ), going through the step-by-step implementation that
+// reports unsupported settings.
+double QUAN::quan_checked(const double &quan_in, const QZ_OBJ &qz_obj) {
 
 	double quan_out = 0.0;
 	QZ_OBJ qz_obj_cpy = qz_obj;
