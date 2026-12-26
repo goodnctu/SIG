@@ -175,11 +175,14 @@ void sig_base<T>::_set_file_name(const std::string node)
 template<class T>
 void sig_base<T>::set_par(par_t p)
 {
-    _ctrl = p;
+    _ctrl = std::move(p);
     _fx.set(_ctrl.fx);
 
     size_t vol = _ctrl.dim.c * _ctrl.dim.l * _ctrl.dim.r;
-    _alloc(_op, vol);
+    // Reuse capacity but reset every binding, including any old file.
+    sig_op<T> initial;
+    initial.set(_fx);
+    _op.assign(vol, initial);
 
 #if 0
     std::cout << "CTRL Name.node = " << _ctrl.name.node << std::endl;
@@ -199,9 +202,6 @@ void sig_base<T>::set_par(par_t p)
         _set_file_op();
         _set_file_name(_ctrl.name.node);
     }
-
-    for (size_t k = 0; k < vol; k++)
-        _op[k].set(_fx);
 }
 
 template<class T>

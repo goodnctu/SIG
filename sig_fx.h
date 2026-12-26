@@ -133,7 +133,7 @@ struct Quantization {
         return std::clamp(y, lower, upper);
     }
 
-    bool convert(double x, double& out, const fx_t& fx) const {
+    SIG_HOT_INLINE bool convert(double x, double& out, const fx_t& fx) const {
         if (fx.q != Rnd && fx.q != Trun && fx.q != Trun_Zero) return false;
         if (fx.o == Sat) {
             out = saturated(x, fx.q);
@@ -153,18 +153,22 @@ struct Quantization {
 // Parameters in code units. A complex value occupies two adjacent doubles.
 struct RoundedPair {
 #if defined(__SSE2__) && !defined(SIG_DISABLE_SIMD)
-    __m128d scale, inverse, lo, hi;
+    __m128d scale, inverse, lo, hi, offset;
 #else
-    double scale, inverse, lo, hi;
+    double scale, inverse, lo, hi, offset;
 #endif
 
-    void set(const Quantization& p) {
+    void set(const Quantization& p, lsb_t mode) {
+        // Adding negative zero preserves the sign of a truncated -0.0.
+        const double add = mode == Rnd ? 0.5 : -0.0;
 #if defined(__SSE2__) && !defined(SIG_DISABLE_SIMD)
+        offset = _mm_set1_pd(add);
         scale = _mm_set1_pd(p.scale);
         inverse = _mm_set1_pd(p.inverse);
         lo = _mm_set1_pd(p.lower * p.scale);
         hi = _mm_set1_pd(p.upper * p.scale);
 #else
+        offset = add;
         scale = p.scale;
         inverse = p.inverse;
         lo = p.lower * p.scale;
@@ -172,11 +176,28 @@ struct RoundedPair {
 #endif
     }
 
+    // Non-Sat formats must keep the legacy IT++ fallback when either
+    // component overflows. Compare before clipping, with an exclusive top.
+    SIG_HOT_INLINE bool in_range(const std::complex<double>& x) const {
+#if defined(__SSE2__) && !defined(SIG_DISABLE_SIMD)
+        const auto v = _mm_set_pd(x.imag(), x.real());
+        const auto y = _mm_add_pd(_mm_mul_pd(v, scale), offset);
+        const auto over = _mm_cmpge_pd(y, _mm_add_pd(hi, _mm_set1_pd(1.0)));
+        return !_mm_movemask_pd(_mm_or_pd(_mm_cmplt_pd(y, lo), over));
+#else
+        const auto outside = [&](double v) {
+            const double y = v * scale + offset;
+            return y < lo || y >= hi + 1.0;
+        };
+        return !outside(x.real()) && !outside(x.imag());
+#endif
+    }
+
     SIG_HOT_INLINE std::complex<double> operator()(const std::complex<double>& x) const {
 #if defined(__SSE2__) && !defined(SIG_DISABLE_SIMD)
         const auto value = _mm_set_pd(x.imag(), x.real());
         const auto scaled = _mm_mul_pd(value, scale);
-        const auto biased = _mm_add_pd(scaled, _mm_set1_pd(0.5));
+        const auto biased = _mm_add_pd(scaled, offset);
         // Clip before flooring to bound the intermediate. Put data second
         // in min/max to propagate NaNs instead of replacing them by limits.
         const auto clipped = _mm_min_pd(hi, _mm_max_pd(lo, biased));
@@ -188,13 +209,14 @@ struct RoundedPair {
         const auto bias = _mm_set1_pd(0x1.8p52);
         const auto nearest = _mm_sub_pd(_mm_add_pd(clipped, bias), bias);
         const auto adjust = _mm_and_pd(_mm_cmpgt_pd(nearest, clipped), _mm_set1_pd(1.0));
-        const auto codes = _mm_sub_pd(nearest, adjust);
+        const auto negative_zero = _mm_and_pd(_mm_cmpeq_pd(clipped, _mm_setzero_pd()), clipped);
+        const auto codes = _mm_or_pd(_mm_sub_pd(nearest, adjust), negative_zero);
 #endif
         const auto result = _mm_mul_pd(codes, inverse);
         return {_mm_cvtsd_f64(result), _mm_cvtsd_f64(_mm_unpackhi_pd(result, result))};
 #else
         const auto lane = [&](double v) {
-            return std::clamp(std::floor(v * scale + 0.5), lo, hi) * inverse;
+            return std::clamp(std::floor(v * scale + offset), lo, hi) * inverse;
         };
         return {lane(x.real()), lane(x.imag())};
 #endif
@@ -224,7 +246,7 @@ public:
         }
     }
 
-    void run(double& out, const double& in)
+    SIG_HOT_INLINE void run(double& out, const double& in)
     {
         if (!_ctrl.en) {
             out = in;
@@ -309,7 +331,8 @@ public:
 template<>
 class sig_fx<std::complex<double>> {
     fx_t _ctrl{};
-    bool _fast = false;
+    enum class Path : unsigned char { off, sat, checked, other };
+    Path _path = Path::off;
     detail::RoundedPair _pair{};
     detail::Quantization _params{fx_()};
     itpp::CFix _fix;
@@ -319,25 +342,35 @@ public:
     void set(const fx_t& fx)
     {
         _ctrl = fx;
-        _fast = fx.en && fx.o == Sat && fx.q == Rnd && fx.tb <= 51;
+        _path = fx.en ? Path::other : Path::off;
+        if (fx.en && (fx.q == Rnd || fx.q == Trun) && fx.tb <= 51)
+            _path = fx.o == Sat ? Path::sat : Path::checked;
         if (fx.en) {
             _fix.set(fx.tb, to_emode(fx.s), to_omode(fx.o), to_qmode(fx.q));
             _params = detail::Quantization(fx);
-            _pair.set(_params);
+            _pair.set(_params, fx.q);
         }
     }
 
-    const detail::RoundedPair* rounded_pair() const { return _fast ? &_pair : nullptr; }
-    void run(std::complex<double>& out, const std::complex<double>& in) {
-        if (_fast) out = _pair(in);
-        else if (!_ctrl.en) out = in;
-        else run_other(out, in);
+    const detail::RoundedPair* rounded_pair() const {
+        return _path == Path::sat ? &_pair : nullptr;
+    }
+    SIG_HOT_INLINE void run(std::complex<double>& out, const std::complex<double>& in) {
+        if (_path == Path::sat) {
+            out = _pair(in);
+        } else if (_path == Path::off) {
+            out = in;
+        } else if (_path == Path::checked && _pair.in_range(in)) {
+            out = _pair(in);
+        } else {
+            run_other(out, in);
+        }
     }
 
     const fx_t& get_fx() const { return _ctrl; }
 
 private:
-    void run_other(std::complex<double>& out, const std::complex<double>& in) {
+    SIG_NOINLINE void run_other(std::complex<double>& out, const std::complex<double>& in) {
         double real_out;
         double imag_out;
         bool real_ok = _params.convert(in.real(), real_out, _ctrl);

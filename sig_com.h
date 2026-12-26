@@ -9,6 +9,7 @@
 #define _SIG_COM_H_
 
 #include <cstdint>
+#include <utility>
 #include <iostream>
 #include <string>
 #include <list>
@@ -110,8 +111,8 @@ struct par_t{
 inline name_t name_(std::string module, std::string node)
 {
     name_t n;
-    n.module = module;
-    n.node = node;
+    n.module = std::move(module);
+    n.node = std::move(node);
     return n;
 }
 

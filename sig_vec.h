@@ -129,7 +129,7 @@ public:
         if(p.dim.d != 0){
             it_error(p.name.module + ":" + p.name.node + " binding size error");
         }
-        this->set_par(p);
+        this->set_par(std::move(p));
         v.set(this->op()[0]);
         reset();
     }
@@ -177,7 +177,7 @@ public:
             it_error(p.name.module + ":" + p.name.node + " binding size error");
         }
 
-        this->set_par(p);
+        this->set_par(std::move(p));
         v.set_size(this->size(), false);
         _set(v, this->op());
         reset();
@@ -244,8 +244,8 @@ public:
             it_error(p.name.module + ":" + p.name.node + " binding size error");
         }
 
-        this->set_par(p);
-        v.set_size(p.dim.r, p.dim.c, false);
+        this->set_par(std::move(p));
+        v.set_size(this->row(), this->col(), false);
         _set(v, this->op());
         reset();
     }
@@ -307,10 +307,10 @@ public:
         if(p.dim.d != 3){
             it_error(p.name.module + ":" + p.name.node + " binding size error");
         }
-        this->set_par(p);
-        v.set_size(p.dim.l, false);
+        this->set_par(std::move(p));
+        v.set_size(this->size(), false);
         for(int l = 0; l < v.size(); ++l)
-            v[l].set_size(p.dim.r, p.dim.c, false);
+            v[l].set_size(this->row(), this->col(), false);
         _set(v, this->op());
         this->reset();
     }

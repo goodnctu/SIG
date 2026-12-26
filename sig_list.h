@@ -178,12 +178,13 @@ template<typename T>
 T* _bind_sx(T& sx, name_t name, dim_t dim, fx_t fx, file_t file)
 {
     par_t par;
-    par.name = name;
+    par.name = std::move(name);
     par.dim = dim;
     par.fx = fx;
     par.file = file;
-    dump_fxp_cfg(name.module + "_" + name.node, fx, file);
-    sx.set(par);
+    if (file.t_format != ff_off)
+        dump_fxp_cfg(par.name.module + "_" + par.name.node, fx, file);
+    sx.set(std::move(par));
     return &sx;
 }
 

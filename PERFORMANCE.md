@@ -7,6 +7,7 @@ From a Linux checkout with GCC, Python 3 and IT++ installed, run the following c
 ```sh
 REPEATS=7 tests/compare_perf.sh
 REPEATS=7 tests/compare_perf.sh --batch
+REPEATS=11 CXXFLAGS="-DNDEBUG -march=native -ffp-contract=off" tests/compare_perf.sh --scalar 16a83cd
 ```
 
 The script reads commit `d6b1f90` from local Git history and builds both versions with the same flags and IT++ library. Pass a different baseline commit as the first argument if needed. Use `ITPP_CXXFLAGS` and `ITPP_LIBS` for a nonstandard IT++ install. The baseline needs `-include cstdint` on GCC 14. Both builds use that option. No fast-math or parallel execution is required.
@@ -22,13 +23,70 @@ The script then alternates baseline and working-tree runs. It uses medians of el
 
 Pass the baseline after the optional `--batch` argument, for example `tests/compare_perf.sh --batch 163cc0e`. With `--batch` the driver checks compound assignments, changing the word length and rounding mode, raw and fixed-point matrix products, mixed bindings, and file output. Each executable runs in its own temporary directory. A mismatch in the binary results, hex dump or text dump fails the comparison before timing.
 
+## Scalar quantization and signal setup
+
+The `--scalar` regression compares the same 67,344 double outputs and two file dumps before timing. Each reported time is in ns per call. Each container call processes 1,024 complex elements. The other drivers report milliseconds per loop. Avoid adding setup and steady-state timings without measuring their call frequencies in the application.
+
+### When IT++ runs
+
+- The [earlier implementation](https://github.com/goodnctu/SIG/blob/c117da6c/sig_fx.h#L22-L46) used IT++ for every enabled double conversion. Direct paths for [double](https://github.com/goodnctu/SIG/commit/1ae0fe2f) and [complex double](https://github.com/goodnctu/SIG/commit/aba2d525) were added later.
+- A bound signal still owns a quantizer with an IT++ Fix or CFix. Its constructor and enabled format setup can call IT++ initialization. Numeric assignment via `se<T>` consults that binding. Direct writes to the public numeric payload, reset and some signal-copy overloads bypass quantization and file writes.
+- In the default build, let `s = 2^fb`. The integer code for Rnd is `floor(x*s + 0.5)`, Trun uses `floor(x*s)` and Trun_Zero uses `trunc(x*s)`. Sat clips to the signed or unsigned code range before conversion back to double. For non-Sat modes, the original range check is preserved. An out-of-range component sends the original complex pair through IT++. Other rounding modes also use IT++. A build with `SIG_USE_ITPP_SIG_FX_DOUBLE=1` selects IT++ for every enabled conversion. Its RND_INF rule can differ on negative half steps.
+- The in-range SymS optimization preserves the original two's-complement lower endpoint. The bundled IT++ 4.3.1 marks SAT_SYM as unimplemented. A separate check of signed 9-bit SymS/Trun with 4 fractional bits returned -16 for -16 and aborted with the IT++ illegal overflow mode error for +16 in both d6b1f90 and this revision. The tests cover the preserved lower endpoint and in-range SymS values. They do not establish an ideal symmetric clipping rule.
+- A separate GNU linker wrap test counted calls for 10,000 writes to one enabled double signal. Rebinding at each iteration gave 10,000 format setups and 10,000 Fix_Base initializations. Binding once gave one of each. Both Sat/Rnd runs made zero numeric Fix::set calls and zero unfix calls. Rnd_Zero produced 10,000 of each. A reset-only loop made none of the four calls. Constructor initialization was counted separately.
+
+### Setup and reuse
+
+Bind persistent signals once where their format, dimension and lifetime allow. Use `apply_par()` for supported changes to existing bindings. Use `set()` to establish the shape and file layout. It rebuilds the operator bindings and resets the signal. Repeated `_bind_sx` also constructs names. The new implementation skips filename concatenation for ff_off, moves owned strings and fills the operator vector from one configured prototype. It still rebinds every element on set.
+
+The following times are medians of eleven single-threaded runs on Linux x86-64 (AMD EPYC 9V74, GCC 14.2, C++17, -O3 -DNDEBUG -march=native -ffp-contract=off). Run order rotated between versions. Signal objects already existed before timing. Set includes reset. Container assignment here means a storage-order loop of numeric writes with quantization. Reset only fills the values.
+
+| Operation | Previous 16a83cd ns | Updated ns |
+|---|---:|---:|
+| Double _bind_sx | 161.15 | 58.42 |
+| Double set | 69.65 | 40.57 |
+| Double apply_par | 9.65 | 9.74 |
+| Double reset | 0.56 | 0.28 |
+| Double assign | 3.92 | 3.69 |
+| Complex Rnd, ff_off from initialization | 1.44 | 1.66 |
+| Complex Rnd, buf_push(false) | 4.10 | 1.72 |
+| Complex Rnd, format changed to ff_off | 3.90 | 1.68 |
+| Complex Sat/Trun | 6.01 | 1.69 |
+| Complex SymS/Trun | 5.71 | 1.97 |
+
+| Container | Set ns | Reset ns | Numeric writes ns |
+|---|---:|---:|---:|
+| sa, 1024 | 1055 | 577 | 1837 |
+| sb, 32 × 32 | 815 | 292 | 2073 |
+| sc, 4 × 4 × 64 | 1066 | 292 | 2465 |
+
+### Separate throughput experiment
+
+A second driver used 4,096 generated input pairs, storing results into an output array. Each arithmetic operation was followed by quantization. Times in ns per item include input and output traffic. Four-operation averages give equal weight to add, subtract, multiply and divide. The two-stage operation uses S11.6 Trun after a complex product and again after subtracting that result from another complex value. All comparisons here use the same eleven rounds, CPU and flags as the setup measurements.
+
+| Workload | Main d6b1f90 | Previous 16a83cd | Updated |
+|---|---:|---:|---:|
+| Complex Sat/Trun assignment | 5.626 | 20.465 | 2.202 |
+| Complex SymS/Trun assignment | 5.088 | 20.008 | 2.521 |
+| Complex Rnd assignment, paused | 4.984 | 10.666 | 2.327 |
+| Complex Rnd assignment, switched off | 4.796 | 10.470 | 2.359 |
+| Complex Rnd assignment, initially off | 4.446 | 1.923 | 2.196 |
+| Double Rnd arithmetic average | 3.693 | 4.349 | 2.668 |
+| Complex Rnd arithmetic average | 5.666 | 3.475 | 3.665 |
+| Complex Trun arithmetic average | 6.844 | 19.418 | 3.650 |
+| Four Rnd stages reusing one complex signal | 33.214 | 16.731 | 20.987 |
+| Four Rnd stages with separate complex signals | 32.407 | 20.337 | 15.059 |
+| Two-stage complex product and subtraction | 10.574 | 41.734 | 5.305 |
+
+The update fixes the Trun and paused-dump regressions. Some Rnd cases still take longer than 16a83cd. The common arithmetic loops remain below 10x over main.
+
 ## Implementation and compatibility
 
 **Rebuild SIG and all clients together.** The source interface is unchanged. Binary layout changed. Use the same SIMD flags and configuration macros in all translation units.
 
 - `se<T>` holds the numeric value first and a pointer to the live operator. On the tested x86-64 build a complex element still occupies 24 bytes. Public `.v`, element access, raw values, binding copies and numerical assignment retain their existing meanings. The scalar path shares one store operation across assignment and compound updates.
-- Complex Sat/Rnd up to 51 bits packs I and Q together on SSE2. SSE4.1 uses vector floor. SSE2 corrects integer rounding to obtain floor after bias. The portable version uses scalar floor. `SIG_DISABLE_SIMD` disables the explicit SIMD paths.
-- Whole vector and matrix assignments, vector arithmetic, matrix addition/subtraction and eligible cube slices first validate the actual per-element bindings. When all destinations share one eligible quantizer and have no file attached, the loop reuses one set of parameters. Otherwise the original element order and file handling apply. No setup call or special container is needed.
+- Complex Rnd and Trun up to 51 bits packs I and Q together on SSE2. SSE4.1 uses vector floor. SSE2 corrects integer rounding to obtain floor after bias. The portable version uses scalar floor. `SIG_DISABLE_SIMD` disables the explicit SIMD paths.
+- Whole vector and matrix assignments, vector arithmetic, matrix addition/subtraction and eligible cube slices first validate the actual per-element bindings. When all destinations share one eligible quantizer and no file is actively receiving writes, the loop reuses one set of parameters. Otherwise the original element order and file handling apply. No setup call or special container is needed.
 - Matrix products preserve the initial zero, the order of accumulation along the inner dimension, and the unbound result of the IT++ product. On supported x86-64 GCC/Clang builds with AVX2, a panel of eight rows separates real and imaginary values and processes independent outputs in parallel. Finite range checks protect complex overflow semantics. FMA builds also check for products that are exactly representable and use the IT++ loop when this check fails. This matters for direct writes to `.v`. Small matrices, partial panels and other platforms use ordinary complex arithmetic.
 - Container operators still reuse static return storage. Copy results you need to retain across calls. No new thread-safety guarantees are implied.
 - `SIG::op` evaluates common double and complex saturation formats directly. The quantizers use exact powers of two and retain the IT++ path for other modes as needed. The Sat/Rnd rule remains `floor(scaled + 0.5)`.
@@ -36,7 +94,7 @@ Pass the baseline after the optional `--batch` argument, for example `tests/comp
 - The separate public `Cordic` class uses QUAN rounding, which sends half steps away from zero. The integer loop applies this rule to each sum. It runs only for bounded signed ROUND configurations with SYMSAT or ASYMSAT and an unambiguous angle table. Other configurations use the original loop. Rebuild clients because the private layout changed.
 - Vector, matrix and cube fills and raw cube copies update values in storage order. Copies with dumping enabled keep the existing assignment order and quantization. No file logging is disabled.
 
-## Measurements on this branch
+## Historical measurements at 16a83cd
 
 The existing SIG loops went from **5424.8 ms to 480.6 ms** (11.29x over main and 1.77x over the previous branch commit). Native builds measured 7.31x over main. The CORDIC and QR loops have a large weight in this total. The arithmetic subtotal below isolates complex multiply, complex FIR and all existing scalar, vector and matrix loops, including assignment and reset. The five new batch tests are reported separately. No application outside SIG was measured.
 

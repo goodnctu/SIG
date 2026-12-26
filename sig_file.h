@@ -77,7 +77,11 @@ public:
         _write_en = _ctrl.t_format > 0 && _buf_push_en;
     }
 
-    void write(T in)
+    // en() describes the configured format. This is the effective write
+    // gate, including buf_push(false) and signal filtering.
+    bool writing() const { return _write_en && _ctrl.t_format != ff_off; }
+
+    SIG_NOINLINE void write(T in)
     {
         if(_write_en){
             buf.emplace_back(in);

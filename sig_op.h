@@ -16,6 +16,17 @@
 
 namespace SIG{
 
+namespace detail {
+template<class T>
+SIG_HOT_INLINE bool dumping(const sig_file<T>* file) {
+#ifdef SKIP_FW
+    return false;
+#else
+    return file && file->writing();
+#endif
+}
+} // namespace detail
+
 template<class T>
 class sig_op{
     sig_file<T> *_file = nullptr;
@@ -25,9 +36,9 @@ public:
     void set(sig_fx<T>& f){ _fix  = &f; }
     void set(sig_file<T>& f){ _file = &f; }
 
-    const sig_fx<T>* plain_fx() const { return _file ? nullptr : _fix; }
+    const sig_fx<T>* plain_fx() const { return detail::dumping(_file) ? nullptr : _fix; }
 
-    void assign(T& in)
+    SIG_HOT_INLINE void assign(T& in)
     {
         if(_fix->en()){
 
@@ -72,11 +83,7 @@ public:
 #endif
         }
 
-#ifndef SKIP_FW
-        if(_file != nullptr && _file->en()){
-            _file->write(in);
-        }
-#endif
+        if (detail::dumping(_file)) _file->write(in);
     }
 
     const fx_t& get_fx() const{
@@ -97,30 +104,17 @@ public:
 
     // An externally rebound element can use a different quantizer or a
     // different file. Inspect live bindings, including after apply_par().
-    const sig_fx<value_type>* plain_fx() const { return _file ? nullptr : _fix; }
+    const sig_fx<value_type>* plain_fx() const { return detail::dumping(_file) ? nullptr : _fix; }
 
     SIG_HOT_INLINE value_type apply(const value_type& x) const {
-#if !SIG_USE_ITPP_SIG_FX_DOUBLE
-        if (!_file) {
-            if (const auto* pair = _fix->rounded_pair()) return (*pair)(x);
-            if (!_fix->en()) return x;
-        }
-#endif
-        return apply_other(x);
+        value_type out;
+        _fix->run(out, x);
+        if (detail::dumping(_file)) _file->write(out);
+        return out;
     }
 
     void assign(value_type& in) { in = apply(in); }
 
-private:
-    SIG_NOINLINE value_type apply_other(value_type x) const {
-        if (_fix->en()) _fix->run(x, x);
-#ifndef SKIP_FW
-        if (_file && _file->en()) _file->write(x);
-#endif
-        return x;
-    }
-
-public:
     const fx_t& get_fx() const{
         return _fix->get_fx();
     }
