@@ -51,6 +51,12 @@ private:
 
     State run(double x, double y, double z, Mode mode) const;
     double quantize(double value) const;
+    void prepare_fixed();
+    State run_fixed(double x, double y, double z, Mode mode) const;
+
+    // Nonempty only when the integer recurrence is exact for this configuration.
+    std::vector<int> angle_codes_;
+    int lower_ = 0, upper_ = 0, scale_ = 1;
 
     CordicConfig config_;
     mutable QUAN quantizer_;

@@ -8,6 +8,7 @@
 #ifndef _SIG_COM_H_
 #define _SIG_COM_H_
 
+#include <cstdint>
 #include <iostream>
 #include <string>
 #include <list>

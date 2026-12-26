@@ -1,4 +1,5 @@
 #include "sig_vec.h"
+#include "sig_cordic.h"
 #include "sig_itpp_cov.h"
 #include "quan_fxp/header/quan_fxp.h"
 #include "cordic.h"
@@ -154,6 +155,7 @@ SIG::par_t make_sig_precise_scalar_par(const std::string& module, const std::str
     return par;
 }
 
+#if SIG_USE_ITPP_SIG_FX_DOUBLE || defined(FX_OVERFLOW_CHECK_REPORT) || defined(SIG_REFERENCE_CORDIC)
 std::vector<double> build_cordic_atan_table(int iterations) {
     std::vector<double> table(iterations);
     for (int i = 0; i < iterations; ++i) {
@@ -323,6 +325,10 @@ private:
     SIG::sig_f y_prev_;
     SIG::sig_f atan_value_;
 };
+
+#else
+using SigCordicEngine = SIG::FixedCordic<kSigCordicTotalBits, kSigCordicFracBits>;
+#endif
 
 class SigQRProcessor {
 public:

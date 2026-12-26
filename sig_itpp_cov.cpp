@@ -91,10 +91,19 @@ void _to_sc(const Vec<Mat<se<T>>>& in, sc<T>& out, bool dump)
     }
     else {
         for (int z = 0; z < in.length(); z++) {
-            for (int i = 0; i < in(z).rows(); i++) {
-                for (int j = 0; j < in(z).cols(); j++) {
-                    out.v(z)(i, j).v = in(z)(i, j).v;
-                }
+            const auto& src = in(z);
+            auto& dst = out.v(z);
+            // Keep destination operators bound. Larger outputs use a different
+            // column stride, so copy just the requested rectangle in that case.
+            if (src.rows() == dst.rows() && src.cols() <= dst.cols()) {
+                const auto* from = src._data();
+                auto* to = dst._data();
+                for (int i = 0; i < src.size(); ++i)
+                    to[i].v = from[i].v;
+            } else {
+                for (int j = 0; j < src.cols(); ++j)
+                    for (int i = 0; i < src.rows(); ++i)
+                        dst(i, j).v = src(i, j).v;
             }
         }
     }

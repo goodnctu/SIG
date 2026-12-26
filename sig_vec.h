@@ -51,9 +51,10 @@ inline void _set(itpp::Vec<S>& v, std::vector<A>& x){
 
 template<class S, class A>
 inline void _set(itpp::Mat<S>& v, A x){
-    for(int r = 0; r < v.rows(); ++r)
-        for(int c = 0; c < v.cols(); ++c)
-            v(r,c).set(x);
+    // IT++ stores columns contiguously. Only the value may change here.
+    auto* data = v._data();
+    for(int i = 0; i < v.size(); ++i)
+        data[i].set(x);
 }
 
 template<class S, class A>
@@ -66,9 +67,7 @@ inline void _set(itpp::Mat<S>& v, std::vector<A>& x){
 template<class S, class A>
 inline void _set(itpp::Vec<itpp::Mat<S>>& v, A x){
     for(int l = 0; l < v.size(); ++l)
-        for(int r = 0; r < v[0].rows(); ++r)
-            for(int c = 0; c < v[0].cols(); ++c)
-                v[l](r,c).set(x);
+        _set(v[l], x);
 }
 
 template<class S, class A>
@@ -158,10 +157,9 @@ class sa : public sig_base<T>{
     T reset_val;
 
     void _fill(const T& value){
-        const int len = v.size();
-        for(int idx = 0; idx < len; ++idx){
-            v[idx].v = value;
-        }
+        auto* data = v._data();
+        for(int i = 0; i < v.size(); ++i)
+            data[i].v = value;
     }
 
 public:
@@ -220,13 +218,7 @@ class sb : public sig_base<T>{
     T reset_val;
 
     void _fill(const T& value){
-        const int rows = this->row();
-        const int cols = this->col();
-        for(int r = 0; r < rows; ++r){
-            for(int c = 0; c < cols; ++c){
-                v(r,c).v = value;
-            }
-        }
+        _set(v, value);
     }
 
 public:

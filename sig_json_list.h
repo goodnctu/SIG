@@ -77,8 +77,6 @@ namespace SIG {
 
         template<class T>
         void _load(T &v,const std::string& pn, nlohmann::json& j);
-        template<>
-        void _load(std::string &v, const std::string& pn, nlohmann::json& j);
 
         template<class T>
         void _show(SIG::sig<T>& v, nlohmann::json& j, const bool& disp_hex);
@@ -93,6 +91,9 @@ namespace SIG {
         std::vector<sig_j_elem> ls;
         std::string _find_ignore_mid_name(const std::string& pn_in);
     };
+
+    template<>
+    void sig_j_ls::_load(std::string&, const std::string&, nlohmann::json&);
 
 } // namespace SIG
 
