@@ -14,6 +14,18 @@
 #include <list>
 #include <fstream>
 
+// Keep uncommon file and IT++ handling out of scalar arithmetic loops.
+#if defined(__GNUC__) || defined(__clang__)
+#define SIG_NOINLINE __attribute__((noinline))
+#else
+#define SIG_NOINLINE
+#endif
+#if (defined(__GNUC__) || defined(__clang__)) && defined(__OPTIMIZE__)
+#define SIG_HOT_INLINE inline __attribute__((always_inline))
+#else
+#define SIG_HOT_INLINE inline
+#endif
+
 namespace SIG{
 
 struct name_t{

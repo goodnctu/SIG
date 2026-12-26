@@ -19,10 +19,11 @@
 #define SIG_USE_ITPP_SIG_FX_DOUBLE 0
 #endif
 
-#if (defined(__GNUC__) || defined(__clang__)) && defined(__OPTIMIZE__)
-#define SIG_FX_INLINE inline __attribute__((always_inline))
-#else
-#define SIG_FX_INLINE inline
+#if defined(__SSE2__) && !defined(SIG_DISABLE_SIMD)
+#include <emmintrin.h>
+#if defined(__SSE4_1__)
+#include <smmintrin.h>
+#endif
 #endif
 
 namespace SIG{
@@ -108,7 +109,7 @@ inline constexpr auto powers = [] {
 struct Quantization {
     double lower, upper, scale, inverse;
 
-    SIG_FX_INLINE explicit Quantization(const fx_t& fx) {
+    SIG_HOT_INLINE explicit Quantization(const fx_t& fx) {
         scale = powers[128 + fx.fb];
         inverse = powers[128 - fx.fb];
         const int bits = fx.tb - (fx.s != Unsigned);
@@ -119,7 +120,7 @@ struct Quantization {
         upper = max_code * inverse;
     }
 
-    SIG_FX_INLINE double quantized(double x, lsb_t mode) const {
+    SIG_HOT_INLINE double quantized(double x, lsb_t mode) const {
         const double scaled = x * scale;
         // SIG Rnd takes ties towards +infinity (different from QUAN).
         const double rounded = mode == Rnd ? std::floor(scaled + 0.5)
@@ -127,7 +128,7 @@ struct Quantization {
         return rounded * inverse;
     }
 
-    SIG_FX_INLINE double saturated(double x, lsb_t mode) const {
+    SIG_HOT_INLINE double saturated(double x, lsb_t mode) const {
         const double y = quantized(x, mode);
         return std::clamp(y, lower, upper);
     }
@@ -144,8 +145,59 @@ struct Quantization {
         return true;
     }
 
-    SIG_FX_INLINE std::complex<double> saturated(const std::complex<double>& x, lsb_t mode) const {
+    SIG_HOT_INLINE std::complex<double> saturated(const std::complex<double>& x, lsb_t mode) const {
         return {saturated(x.real(), mode), saturated(x.imag(), mode)};
+    }
+};
+
+// Parameters in code units. A complex value occupies two adjacent doubles.
+struct RoundedPair {
+#if defined(__SSE2__) && !defined(SIG_DISABLE_SIMD)
+    __m128d scale, inverse, lo, hi;
+#else
+    double scale, inverse, lo, hi;
+#endif
+
+    void set(const Quantization& p) {
+#if defined(__SSE2__) && !defined(SIG_DISABLE_SIMD)
+        scale = _mm_set1_pd(p.scale);
+        inverse = _mm_set1_pd(p.inverse);
+        lo = _mm_set1_pd(p.lower * p.scale);
+        hi = _mm_set1_pd(p.upper * p.scale);
+#else
+        scale = p.scale;
+        inverse = p.inverse;
+        lo = p.lower * p.scale;
+        hi = p.upper * p.scale;
+#endif
+    }
+
+    SIG_HOT_INLINE std::complex<double> operator()(const std::complex<double>& x) const {
+#if defined(__SSE2__) && !defined(SIG_DISABLE_SIMD)
+        const auto value = _mm_set_pd(x.imag(), x.real());
+        const auto scaled = _mm_mul_pd(value, scale);
+        const auto biased = _mm_add_pd(scaled, _mm_set1_pd(0.5));
+        // Clip before flooring to bound the intermediate. Put data second
+        // in min/max to propagate NaNs instead of replacing them by limits.
+        const auto clipped = _mm_min_pd(hi, _mm_max_pd(lo, biased));
+#if defined(__SSE4_1__)
+        const auto codes = _mm_floor_pd(clipped);
+#else
+        // Clipped codes fit in 51 bits. At 1.5 * 2^52 the spacing is
+        // exactly one. Correct a rounding up to implement floor.
+        const auto bias = _mm_set1_pd(0x1.8p52);
+        const auto nearest = _mm_sub_pd(_mm_add_pd(clipped, bias), bias);
+        const auto adjust = _mm_and_pd(_mm_cmpgt_pd(nearest, clipped), _mm_set1_pd(1.0));
+        const auto codes = _mm_sub_pd(nearest, adjust);
+#endif
+        const auto result = _mm_mul_pd(codes, inverse);
+        return {_mm_cvtsd_f64(result), _mm_cvtsd_f64(_mm_unpackhi_pd(result, result))};
+#else
+        const auto lane = [&](double v) {
+            return std::clamp(std::floor(v * scale + 0.5), lo, hi) * inverse;
+        };
+        return {lane(x.real()), lane(x.imag())};
+#endif
     }
 };
 
@@ -256,40 +308,30 @@ public:
 
 template<>
 class sig_fx<std::complex<double>> {
-    fx_t _ctrl;
-    itpp::CFix _fix;
+    fx_t _ctrl{};
+    bool _fast = false;
+    detail::RoundedPair _pair{};
     detail::Quantization _params{fx_()};
+    itpp::CFix _fix;
 
 public:
-    bool en() { return _ctrl.en; }
+    bool en() const { return _ctrl.en; }
     void set(const fx_t& fx)
     {
         _ctrl = fx;
-        if (_ctrl.en) {
-            _fix.set(_ctrl.tb, to_emode(_ctrl.s), to_omode(_ctrl.o), to_qmode(_ctrl.q));
-
+        _fast = fx.en && fx.o == Sat && fx.q == Rnd && fx.tb <= 51;
+        if (fx.en) {
+            _fix.set(fx.tb, to_emode(fx.s), to_omode(fx.o), to_qmode(fx.q));
             _params = detail::Quantization(fx);
+            _pair.set(_params);
         }
     }
 
-    SIG_FX_INLINE void run(std::complex<double>& out, const std::complex<double>& in)
-    {
-        if (!_ctrl.en) {
-            out = in;
-            return;
-        }
-
-        if (_ctrl.o == Sat && _ctrl.q == Rnd) {
-            const auto clamp = [&](double x) {
-                if (x >= _params.upper) return _params.upper;
-                if (x <= _params.lower) return _params.lower;
-                return _params.quantized(x, Rnd);
-            };
-            out = {clamp(in.real()), clamp(in.imag())};
-            return;
-        }
-
-        run_other(out, in);
+    const detail::RoundedPair* rounded_pair() const { return _fast ? &_pair : nullptr; }
+    void run(std::complex<double>& out, const std::complex<double>& in) {
+        if (_fast) out = _pair(in);
+        else if (!_ctrl.en) out = in;
+        else run_other(out, in);
     }
 
     const fx_t& get_fx() const { return _ctrl; }
@@ -344,7 +386,7 @@ T configured_op(const T& in, const fx_t& fx)
 } // namespace detail
 
 template<class T>
-SIG_FX_INLINE T op(const T& in, const fx_t& fx)
+SIG_HOT_INLINE T op(const T& in, const fx_t& fx)
 {
 #if !SIG_USE_ITPP_SIG_FX_DOUBLE
     if constexpr (std::is_same_v<T, double> || std::is_same_v<T, std::complex<double>>) {
@@ -356,8 +398,6 @@ SIG_FX_INLINE T op(const T& in, const fx_t& fx)
 #endif
     return detail::configured_op(in, fx);
 }
-
-#undef SIG_FX_INLINE
 
 template<class T>
 unsigned int op_idx(const T& in, const fx_t& fx)

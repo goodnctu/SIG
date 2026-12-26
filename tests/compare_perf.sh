@@ -3,6 +3,13 @@
 # or pass ITPP_CXXFLAGS and ITPP_LIBS as space-separated flags.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+driver=tests/perf_regression.cpp
+sources=(cordic.cpp qr2x2.cpp sig_itpp_cov.cpp quan_fxp/cpp/quan_fxp.cpp)
+if [[ ${1:-} == --batch ]]; then
+    shift
+    driver=tests/batch_regression.cpp
+    sources=()
+fi
 base=${1:-d6b1f90e779d0e8cdcec9e58d83b318c6df2dc74}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -13,19 +20,30 @@ read -ra libs <<< "${ITPP_LIBS:--litpp}"
 read -ra extra <<< "${CXXFLAGS:-}"
 build() {
     local src=$1 out=$2
+    local modules=("$src"/{sig_vec,sig_file,sig_fx}.cpp)
+    for path in "${sources[@]}"; do modules+=("$src/$path"); done
     "${CXX:-g++}" -include cstdint -std=c++17 -O3 -ffunction-sections -fdata-sections \
         "${extra[@]}" -I"$src" -Iexternal/nlohmann_json/include "${includes[@]}" \
-        tests/perf_regression.cpp "$src"/{sig_vec,sig_file,sig_fx,cordic,qr2x2,sig_itpp_cov}.cpp \
-        "$src/quan_fxp/cpp/quan_fxp.cpp" -Wl,--gc-sections "${libs[@]}" -o "$out/test"
-    "$out/test" >"$out/bits"
+        "$driver" "${modules[@]}" -Wl,--gc-sections "${libs[@]}" -o "$out/test"
+    (cd "$out" && ./test >bits)
     test -s "$out/bits"
 }
 build "$tmp/src" "$tmp/base"
 build . "$tmp/new"
 cmp "$tmp/base/bits" "$tmp/new/bits"
 echo "Matched $(( $(wc -c < "$tmp/new/bits") / 8 )) double outputs"
+if [[ $driver == tests/batch_regression.cpp ]]; then
+    for ext in hex txt; do
+        file="output_data/batch/result.$ext"
+        test -s "$tmp/base/$file"
+        cmp "$tmp/base/$file" "$tmp/new/$file"
+    done
+    echo "Matched hex and text dumps"
+fi
 for ((i=1; i<=${REPEATS:-5}; ++i)); do
-    for version in base new; do
+    order=(base new)
+    if ((i % 2 == 0)); then order=(new base); fi
+    for version in "${order[@]}"; do
         "$tmp/$version/test" --bench >"$tmp/$version/log$i"
     done
 done
@@ -46,7 +64,13 @@ def read(path):
         elif fields[0] not in ('Operation','to_sc(slice)'):
             times[section + fields[0]] = float(fields[1])
     # Only add the existing SIG timings, counting the shared cube copy once.
-    times['existing total'] = sum(t for k,t in times.items() if k not in ('op_real', 'op_complex', 'public_vectoring'))
+    if 'op_real' in times:
+        times['existing total'] = sum(t for k,t in times.items() if k not in ('op_real', 'op_complex', 'public_vectoring'))
+        times['arithmetic subtotal'] = sum(
+            t for k,t in times.items()
+            if k in ('cmul','cfir') or k.startswith(('Scalar.', 'Vector.', 'Matrix.')))
+    else:
+        times['batch total'] = sum(times.values())
     return times
 
 def summarize(folder):

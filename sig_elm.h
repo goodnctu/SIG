@@ -14,26 +14,35 @@ namespace SIG{
 
 template<class T>
 class se {
-    sig_op<T>* _op;
-
 public:
     T v;
 
-    const sig_op<T>& op() const {
-        return *_op;
+private:
+    // Keep the numeric payload first. Copies of se keep the original
+    // binding, while numerical assignments always use the target binding.
+    sig_op<T>* _op = nullptr;
+
+    SIG_HOT_INLINE se& store(T value) {
+        if constexpr (std::is_same_v<T, std::complex<double>>) {
+            v = _op ? _op->apply(value) : value;
+        } else {
+            v = value;
+            if (_op) _op->assign(v);
+        }
+        return *this;
     }
 
-    se() : _op(NULL), v(0) {}
+public:
+    const sig_op<T>& op() const { return *_op; }
+    const sig_op<T>* binding() const { return _op; }
+
+    se() : v(0) {}
 
     template<class A>
-    se(se<A>&& a){
-        v = (T)a.v;
-        if(static_cast<void*>(this) != static_cast<void*>(&a))
-            _op = NULL;
-    }
+    se(se<A>&& a) : v((T)a.v) {}
 
     template<class A>
-    se(A in) : _op(NULL), v(in) {}
+    se(A in) : v(in) {}
 
     void set(T in){ v = in; }
 
@@ -46,11 +55,8 @@ public:
     }
 
     template<class A>
-    se& operator=(A in){
-        v = (T)in;
-        if(_op)
-            _op->assign(v);
-        return *this;
+    SIG_HOT_INLINE se& operator=(A in){
+        return store((T)in);
     }
 
     template<class A>
@@ -59,44 +65,32 @@ public:
     }
 
     template<class A>
-    se& operator+=(A in){
-        v += (T)in;
-        if(_op)
-            _op->assign(v);
-        return *this;
+    SIG_HOT_INLINE se& operator+=(A in){
+        return store(v + (T)in);
     }
     template<class A>
     se& operator+=(se<A>& in){
         return operator+=(in.v);
     }
     template<class A>
-    se& operator-=(A in){
-        v -= (T)in;
-        if(_op)
-            _op->assign(v);
-        return *this;
+    SIG_HOT_INLINE se& operator-=(A in){
+        return store(v - (T)in);
     }
     template<class A>
     se& operator-=(se<A>& in){
         return operator-=(in.v);
     }
     template<class A>
-    se& operator*=(A in){
-        v *= (T)in;
-        if(_op)
-            _op->assign(v);
-        return *this;
+    SIG_HOT_INLINE se& operator*=(A in){
+        return store(v * (T)in);
     }
     template<class A>
     se& operator*=(se<A>& in){
         return operator*=(in.v);
     }
     template<class A>
-    se& operator/=(A in){
-        v /= (T)in;
-        if(_op)
-            _op->assign(v);
-        return *this;
+    SIG_HOT_INLINE se& operator/=(A in){
+        return store(v / (T)in);
     }
     template<class A>
     se& operator/=(se<A>& in){

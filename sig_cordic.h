@@ -1,10 +1,12 @@
 #pragma once
 
+#include "sig_com.h"
 #include <cstdint>
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
-#include <vector>
+#include <array>
+#include <utility>
 
 namespace SIG {
 
@@ -37,22 +39,42 @@ class FixedCordic {
 
     struct State { int x, y, z; };
     template<bool Vectoring>
-    State run(int x, int y, int z) const {
-        for (int i = 0; i < static_cast<int>(angles_.size()); ++i) {
-            const int sigma = (Vectoring ? y < 0 : z >= 0) ? 1 : -1;
-            // Negating the most negative code saturates before the shift.
-            const int dx = shift(clip(sigma * y), i);
-            const int dy = shift(clip(sigma * x), i);
-            x = clip(x - dx);
-            y = clip(y + dy);
-            z = clip(z - sigma * angles_[i]);
+    static SIG_HOT_INLINE void step(State& s, int i, int angle) {
+        const int sigma = (Vectoring ? s.y < 0 : s.z >= 0) ? 1 : -1;
+        int x = sigma * s.x;
+        int y = sigma * s.y;
+        // Negating -limit is the only possible intermediate overflow.
+        // For shift >= 1, limit and limit-1 round to the same code.
+        if (i == 0) {
+            x = std::min(x, limit - 1);
+            y = std::min(y, limit - 1);
         }
-        return {x, y, z};
+        s.x = clip(s.x - shift(y, i));
+        s.y = clip(s.y + shift(x, i));
+        s.z = clip(s.z - sigma * angle);
+    }
+
+    template<bool Vectoring, std::size_t... I>
+    State full(State s, std::index_sequence<I...>) const {
+        (step<Vectoring>(s, I, angles_[I]), ...);
+        return s;
+    }
+
+    template<bool Vectoring>
+    State run(int x, int y, int z) const {
+        State s{x, y, z};
+        // All later coefficients round to zero. Expose the active shift
+        // counts as constants when the caller runs the full pipeline.
+        if (iterations_ >= Fraction + 2)
+            return full<Vectoring>(s, std::make_index_sequence<Fraction + 2>{});
+        for (int i = 0; i < iterations_; ++i)
+            step<Vectoring>(s, i, angles_[i]);
+        return s;
     }
 
     int iterations_;
     int inverse_gain_;
-    std::vector<int> angles_;
+    std::array<int, Fraction + 2> angles_{};
 
 public:
     struct Vectoring { double magnitude, angle; };
@@ -65,7 +87,7 @@ public:
             const double factor = std::ldexp(1.0, -i);
             gain *= std::sqrt(1.0 + factor * factor);
             // Beyond this point both the angle and shift quantize to zero.
-            if (i <= Fraction + 1) angles_.push_back(encode(std::atan(factor)));
+            if (i <= Fraction + 1) angles_[i] = encode(std::atan(factor));
         }
         inverse_gain_ = encode(1.0 / gain);
     }

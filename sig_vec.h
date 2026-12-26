@@ -134,7 +134,7 @@ public:
         reset();
     }
 
-    sig<T>& operator=(const T in){
+    SIG_HOT_INLINE sig<T>& operator=(const T in){
         v = in;
         return *this;
     }
@@ -203,6 +203,9 @@ public:
             v.set_size(this->par().dim.l, false);
             _set(v, this->op());
         }
+        if (in.length() <= v.size() &&
+            detail::assign_batch(v._data(), in.length(), [&](int i) { return in._data()[i]; }))
+            return *this;
         for(int l = 0; l < in.length(); ++l)
             v[l] = in[l];
         return *this;
@@ -261,6 +264,9 @@ public:
             v.set_size(in.rows(), in.cols(), false);
             _set(v, this->op());
         }
+        if (v.rows() == in.rows() && v.cols() >= in.cols() &&
+            detail::assign_batch(v._data(), in.size(), [&](int i) { return in._data()[i]; }))
+            return *this;
         for(int r = 0; r < in.rows(); ++r)
             for(int c = 0; c < in.cols(); ++c)
                 v(r,c) = in(r,c);
@@ -329,7 +335,7 @@ public:
 // ========== operator overloads for sa/sb/sc arithmetic ==========
 
 // sa addition operator overload
-template<class T, class A>
+template<class T, class A = T>
 inline itpp::Vec<se<T>>& operator+(sa<T>& a, sa<T>& b){
     return operator+(a.v, b.v);
 }
@@ -343,7 +349,7 @@ inline itpp::Vec<se<T>>& operator+(A a, sa<T>& b){
 }
 
 // complete sa subtraction operator overload
-template<class T, class A>
+template<class T, class A = T>
 inline itpp::Vec<se<T>>& operator-(sa<T>& a, sa<T>& b){
     return operator-(a.v, b.v);
 }
@@ -357,7 +363,7 @@ inline itpp::Vec<se<T>>& operator-(A a, sa<T>& b){
 }
 
 // complete sa multiplication operator overload
-template<class T, class A>
+template<class T, class A = T>
 inline itpp::Vec<se<T>>& operator*(sa<T>& a, sa<T>& b){
     return operator*(a.v, b.v);
 }
@@ -385,7 +391,7 @@ inline itpp::Vec<se<T>>& operator/(A a, sa<T>& b){
 }
 
 // complete sb addition operator overload
-template<class T, class A>
+template<class T, class A = T>
 inline itpp::Mat<se<T>>& operator+(sb<T>& a, sb<T>& b){
     return operator+(a.v, b.v);
 }
@@ -399,7 +405,7 @@ inline itpp::Mat<se<T>>& operator+(A a, sb<T>& b){
 }
 
 // complete sb subtraction operator overload
-template<class T, class A>
+template<class T, class A = T>
 inline itpp::Mat<se<T>>& operator-(sb<T>& a, sb<T>& b){
     return operator-(a.v, b.v);
 }
@@ -413,7 +419,7 @@ inline itpp::Mat<se<T>>& operator-(A a, sb<T>& b){
 }
 
 // complete sb multiplication operator overload
-template<class T, class A>
+template<class T, class A = T>
 inline itpp::Mat<se<T>>& operator*(sb<T>& a, sb<T>& b){
     return operator*(a.v, b.v);
 }

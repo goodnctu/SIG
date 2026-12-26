@@ -82,6 +82,12 @@ void _to_sc(const Vec<Mat<se<T>>>& in, sc<T>& out, bool dump)
 {
     if (dump) {
         for (int z = 0; z < in.length(); z++) {
+            const auto& src = in(z);
+            auto& dst = out.v(z);
+            if (src.rows() == dst.rows() && src.cols() <= dst.cols() &&
+                SIG::detail::assign_batch(dst._data(), src.size(),
+                                         [&](int k) { return src._data()[k].v; }))
+                continue;
             for (int i = 0; i < in(z).rows(); i++) {
                 for (int j = 0; j < in(z).cols(); j++) {
                     out.v(z)(i, j) = in(z)(i, j).v;

@@ -25,6 +25,8 @@ public:
     void set(sig_fx<T>& f){ _fix  = &f; }
     void set(sig_file<T>& f){ _file = &f; }
 
+    const sig_fx<T>* plain_fx() const { return _file ? nullptr : _fix; }
+
     void assign(T& in)
     {
         if(_fix->en()){
@@ -91,19 +93,34 @@ public:
     void set(sig_fx<std::complex<double>>& f){ _fix  = &f; }
     void set(sig_file<std::complex<double>>& f){ _file = &f; }
 
-    void assign(std::complex<double>& in)
-    {
-        if(_fix->en()){
-            _fix->run(in,in);    // fxa shall be merge with fix to calculate the error value.
-        }
+    using value_type = std::complex<double>;
 
-#ifndef SKIP_FW
-        if(_file != nullptr && _file->en()){
-            _file->write(in);
+    // An externally rebound element can use a different quantizer or a
+    // different file. Inspect live bindings, including after apply_par().
+    const sig_fx<value_type>* plain_fx() const { return _file ? nullptr : _fix; }
+
+    SIG_HOT_INLINE value_type apply(const value_type& x) const {
+#if !SIG_USE_ITPP_SIG_FX_DOUBLE
+        if (!_file) {
+            if (const auto* pair = _fix->rounded_pair()) return (*pair)(x);
+            if (!_fix->en()) return x;
         }
 #endif
+        return apply_other(x);
     }
 
+    void assign(value_type& in) { in = apply(in); }
+
+private:
+    SIG_NOINLINE value_type apply_other(value_type x) const {
+        if (_fix->en()) _fix->run(x, x);
+#ifndef SKIP_FW
+        if (_file && _file->en()) _file->write(x);
+#endif
+        return x;
+    }
+
+public:
     const fx_t& get_fx() const{
         return _fix->get_fx();
     }

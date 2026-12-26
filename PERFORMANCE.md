@@ -2,24 +2,35 @@
 
 ## Reproduce the comparison
 
-From a Linux checkout with GCC, Python 3 and IT++ installed, run the following command.
+From a Linux checkout with GCC, Python 3 and IT++ installed, run the following commands.
 
 ```sh
-tests/compare_perf.sh
+REPEATS=7 tests/compare_perf.sh
+REPEATS=7 tests/compare_perf.sh --batch
 ```
 
 The script reads commit `d6b1f90` from local Git history and builds both versions with the same flags and IT++ library. Pass a different baseline commit as the first argument if needed. Use `ITPP_CXXFLAGS` and `ITPP_LIBS` for a nonstandard IT++ install. The baseline needs `-include cstdint` on GCC 14. Both builds use that option. No fast-math or parallel execution is required.
 
 ```sh
-REPEATS=3 CXXFLAGS="-DNDEBUG -march=native -ffp-contract=off" tests/compare_perf.sh
+REPEATS=5 CXXFLAGS="-DNDEBUG -march=native -ffp-contract=off" tests/compare_perf.sh
+REPEATS=5 CXXFLAGS="-DNDEBUG -march=native -ffp-contract=off" tests/compare_perf.sh --batch
 ```
 
 The first step compares raw double outputs byte for byte. It exercises signed and unsigned real and complex quantization, negative fractional widths, half steps, saturation, wrap, the public CORDIC with several modes and widths, SIG stage quantization, real QR matrices, and copying into same-size and oversized destinations. It checks that destination elements still quantize after cube copies. It does not establish equivalence for every possible input.
 
 The script then alternates baseline and working-tree runs. It uses medians of elapsed times. The existing total sums the SIG column of the original timed benchmark loops in each run, including the optional cube copy once. It excludes STL, setup, the large standalone memory stress test, and three new microbenchmarks. Those microbenchmarks cover one million real and complex `SIG::op` calls each (signed 17-bit, 13 fractional bits, Sat/Rnd) and 200,000 calls to the public default `Cordic::vectoring`. This workload mix is specific to this repository.
 
+Pass the baseline after the optional `--batch` argument, for example `tests/compare_perf.sh --batch 163cc0e`. With `--batch` the driver checks compound assignments, changing the word length and rounding mode, raw and fixed-point matrix products, mixed bindings, and file output. Each executable runs in its own temporary directory. A mismatch in the binary results, hex dump or text dump fails the comparison before timing.
+
 ## Implementation and compatibility
 
+**Rebuild SIG and all clients together.** The source interface is unchanged. Binary layout changed. Use the same SIMD flags and configuration macros in all translation units.
+
+- `se<T>` holds the numeric value first and a pointer to the live operator. On the tested x86-64 build a complex element still occupies 24 bytes. Public `.v`, element access, raw values, binding copies and numerical assignment retain their existing meanings. The scalar path shares one store operation across assignment and compound updates.
+- Complex Sat/Rnd up to 51 bits packs I and Q together on SSE2. SSE4.1 uses vector floor. SSE2 corrects integer rounding to obtain floor after bias. The portable version uses scalar floor. `SIG_DISABLE_SIMD` disables the explicit SIMD paths.
+- Whole vector and matrix assignments, vector arithmetic, matrix addition/subtraction and eligible cube slices first validate the actual per-element bindings. When all destinations share one eligible quantizer and have no file attached, the loop reuses one set of parameters. Otherwise the original element order and file handling apply. No setup call or special container is needed.
+- Matrix products preserve the initial zero, the order of accumulation along the inner dimension, and the unbound result of the IT++ product. On supported x86-64 GCC/Clang builds with AVX2, a panel of eight rows separates real and imaginary values and processes independent outputs in parallel. Finite range checks protect complex overflow semantics. FMA builds also check for products that are exactly representable and use the IT++ loop when this check fails. This matters for direct writes to `.v`. Small matrices, partial panels and other platforms use ordinary complex arithmetic.
+- Container operators still reuse static return storage. Copy results you need to retain across calls. No new thread-safety guarantees are implied.
 - `SIG::op` evaluates common double and complex saturation formats directly. The quantizers use exact powers of two and retain the IT++ path for other modes as needed. The Sat/Rnd rule remains `floor(scaled + 0.5)`.
 - `SIG::FixedCordic<21, 12>` in `sig_cordic.h` implements the stage-by-stage quantization used by the SIG CORDIC and QR benchmarks. It saturates before shifting and preserves the last half-LSB shift. Define `SIG_REFERENCE_CORDIC` to compare against the original signal-based engine. IT++ quantization and overflow reporting builds keep that original engine.
 - The separate public `Cordic` class uses QUAN rounding, which sends half steps away from zero. The integer loop applies this rule to each sum. It runs only for bounded signed ROUND configurations with SYMSAT or ASYMSAT and an unambiguous angle table. Other configurations use the original loop. Rebuild clients because the private layout changed.
@@ -27,37 +38,59 @@ The script then alternates baseline and working-tree runs. It uses medians of el
 
 ## Measurements on this branch
 
-AMD EPYC 9V74, Linux x86-64, GCC 14.2, C++17, IT++ 4.3.1 built from the bundled sources. Each comparison was pinned to one CPU. The two builds were timed on separate CPUs in a shared VM, so compare versions within each column group. The default build used five runs and the native build used three. Both matched 2,417,540 output doubles. The native configuration added `-DNDEBUG -march=native -ffp-contract=off`.
+The existing SIG loops went from **5424.8 ms to 480.6 ms** (11.29x over main and 1.77x over the previous branch commit). Native builds measured 7.31x over main. The CORDIC and QR loops have a large weight in this total. The arithmetic subtotal below isolates complex multiply, complex FIR and all existing scalar, vector and matrix loops, including assignment and reset. The five new batch tests are reported separately. No application outside SIG was measured.
 
-| Workload | O3 base ms | O3 new ms | Speedup | Native base ms | Native new ms | Speedup |
-|---|---:|---:|---:|---:|---:|---:|
-| op_real | 69.185 | 3.685 | 18.77x | 69.921 | 3.462 | 20.20x |
-| op_complex | 83.843 | 5.389 | 15.56x | 84.103 | 3.488 | 24.11x |
-| public_vectoring | 223.694 | 30.091 | 7.43x | 221.326 | 33.974 | 6.51x |
-| to_sc(flat) | 128.097 | 8.446 | 15.17x | 7.452 | 6.338 | 1.18x |
-| cmul | 21.296 | 18.101 | 1.18x | 13.598 | 10.606 | 1.28x |
-| cfir | 8.287 | 4.695 | 1.77x | 2.141 | 2.239 | 0.96x |
-| vectoring | 744.644 | 28.491 | 26.14x | 397.603 | 30.551 | 13.01x |
-| trig | 714.477 | 29.520 | 24.20x | 416.039 | 28.959 | 14.37x |
-| qr_decomp | 687.332 | 33.109 | 20.76x | 424.077 | 32.987 | 12.86x |
-| qr4_decomp | 2080.884 | 102.608 | 20.28x | 1240.369 | 91.301 | 13.59x |
-| Scalar.assign | 47.211 | 40.662 | 1.16x | 36.414 | 29.538 | 1.23x |
-| Scalar.add | 203.051 | 132.162 | 1.54x | 100.253 | 76.975 | 1.30x |
-| Scalar.sub | 207.021 | 130.275 | 1.59x | 109.320 | 79.166 | 1.38x |
-| Scalar.mul | 213.663 | 128.563 | 1.66x | 108.580 | 70.001 | 1.55x |
-| Scalar.reset | 19.720 | 18.841 | 1.05x | 17.528 | 17.208 | 1.02x |
-| Vector.assign | 27.818 | 25.920 | 1.07x | 9.717 | 8.477 | 1.15x |
-| Vector.add | 35.963 | 14.035 | 2.56x | 12.706 | 6.958 | 1.83x |
-| Vector.sub | 48.062 | 19.203 | 2.50x | 12.148 | 9.057 | 1.34x |
-| Vector.mul | 47.964 | 37.511 | 1.28x | 15.994 | 10.366 | 1.54x |
-| Vector.reset | 7.791 | 1.333 | 5.84x | 1.334 | 1.326 | 1.01x |
-| Matrix.assign | 27.075 | 16.430 | 1.65x | 7.710 | 5.284 | 1.46x |
-| Matrix.add | 29.720 | 14.658 | 2.03x | 11.369 | 8.006 | 1.42x |
-| Matrix.sub | 29.808 | 16.323 | 1.83x | 11.359 | 8.110 | 1.40x |
-| Matrix.mul | 24.525 | 29.339 | 0.84x | 13.016 | 11.449 | 1.14x |
-| Matrix.reset | 5.411 | 0.367 | 14.74x | 1.128 | 0.481 | 2.35x |
-| existing total | 5334.382 | 987.402 | 5.40x | 2970.111 | 572.940 | 5.18x |
+Main is `d6b1f90` and previous is `163cc0e`. Linux x86-64, AMD EPYC 9V74, GCC 14.2, C++17 and IT++ 4.3.1 from bundled sources. Single-thread runs pinned to one CPU on a shared VM with rotating execution order. The default build used `-O3` for seven rounds. Native added `-DNDEBUG -march=native -ffp-contract=off` for five rounds. All totals are medians of per-run sums. Small timing changes can reflect VM scheduling.
 
-The overall benchmark did not reach 10x. Its largest remaining cost is the scalar complex arithmetic loop, which assigns three bound signals per iteration. The O3 matrix multiply row is the existing elementwise complex multiplication test, and took 19.6% longer. Native FIR took about 4.6% longer. The cube copy improvement depends on inlining and IT++ bounds checks. Ratios near one can vary with scheduling and code generation.
+### Original loops and separate microbenchmarks
 
-The original demo's seven correctness groups passed. For its separate memory stress exercise, both sides used 2,000,000 vector entries and a 4096 by 4096 matrix to fit the test VM. Only those stress sizes were reduced, outside the table. No application-level workload outside SIG was measured.
+`Matrix.mul` is elementwise multiplication. The first three rows are standalone microbenchmarks excluded from the existing total.
+
+| Workload | Main ms | Previous ms | Current ms | vs main | vs previous | Native main ms | Native current ms | Native vs main |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| op_real | 66.654 | 3.843 | 4.105 | 16.24x | 0.94x | 60.483 | 3.826 | 15.81x |
+| op_complex | 79.517 | 4.493 | 5.556 | 14.31x | 0.81x | 71.230 | 3.815 | 18.67x |
+| public_vectoring | 204.202 | 33.436 | 35.419 | 5.77x | 0.94x | 182.589 | 32.558 | 5.61x |
+| to_sc(flat) | 122.012 | 7.701 | 9.039 | 13.50x | 0.85x | 5.653 | 5.705 | 0.99x |
+| cmul | 19.146 | 20.616 | 7.147 | 2.68x | 2.88x | 9.657 | 3.156 | 3.06x |
+| cfir | 7.328 | 3.712 | 2.961 | 2.47x | 1.25x | 1.419 | 1.596 | 0.89x |
+| vectoring | 691.358 | 26.847 | 19.514 | 35.43x | 1.38x | 358.147 | 18.370 | 19.50x |
+| trig | 683.614 | 29.109 | 19.879 | 34.39x | 1.46x | 346.462 | 21.155 | 16.38x |
+| qr_decomp | 662.812 | 31.315 | 23.948 | 27.68x | 1.31x | 330.945 | 20.196 | 16.39x |
+| qr4_decomp | 2083.065 | 92.138 | 67.951 | 30.66x | 1.36x | 1033.274 | 73.196 | 14.12x |
+| Scalar.assign | 41.456 | 40.521 | 20.005 | 2.07x | 2.03x | 24.284 | 19.564 | 1.24x |
+| Scalar.add | 159.716 | 107.228 | 61.454 | 2.60x | 1.74x | 69.520 | 31.112 | 2.23x |
+| Scalar.sub | 174.026 | 122.847 | 65.895 | 2.64x | 1.86x | 70.373 | 30.792 | 2.29x |
+| Scalar.mul | 178.035 | 109.189 | 74.449 | 2.39x | 1.47x | 74.442 | 40.868 | 1.82x |
+| Scalar.reset | 18.180 | 19.484 | 18.602 | 0.98x | 1.05x | 19.313 | 19.638 | 0.98x |
+| Vector.assign | 21.376 | 26.038 | 7.556 | 2.83x | 3.45x | 6.256 | 3.492 | 1.79x |
+| Vector.add | 29.514 | 19.833 | 9.820 | 3.01x | 2.02x | 8.247 | 5.230 | 1.58x |
+| Vector.sub | 36.289 | 27.807 | 8.615 | 4.21x | 3.23x | 8.561 | 4.236 | 2.02x |
+| Vector.mul | 37.233 | 42.739 | 12.117 | 3.07x | 3.53x | 9.186 | 5.479 | 1.68x |
+| Vector.reset | 5.994 | 1.352 | 1.382 | 4.34x | 0.98x | 1.156 | 1.237 | 0.93x |
+| Matrix.assign | 27.683 | 16.347 | 5.653 | 4.90x | 2.89x | 5.121 | 2.948 | 1.74x |
+| Matrix.add | 29.473 | 15.081 | 7.718 | 3.82x | 1.95x | 7.701 | 4.577 | 1.68x |
+| Matrix.sub | 28.648 | 15.238 | 7.700 | 3.72x | 1.98x | 7.604 | 4.384 | 1.73x |
+| Matrix.mul | 19.429 | 30.496 | 9.280 | 2.09x | 3.29x | 9.578 | 4.970 | 1.93x |
+| Matrix.reset | 3.891 | 0.434 | 0.512 | 7.60x | 0.85x | 0.816 | 0.347 | 2.35x |
+| existing total | 5424.764 | 853.039 | 480.586 | 11.29x | 1.77x | 2486.100 | 340.054 | 7.31x |
+| arithmetic subtotal | 893.472 | 664.691 | 324.702 | 2.75x | 2.05x | 343.019 | 185.326 | 1.85x |
+
+### Additional bulk operations
+
+`matrix_product` measures 100 full complex 64 by 64 products with allocations and packing inside the call. Matrix assignment and subtraction use 2,000 iterations of 64 by 64. Vector assignment and addition use 8,000 iterations of 1,024 elements. These inputs use signed 9-bit Sat/Rnd with 4 fractional bits.
+
+| Workload | Main ms | Previous ms | Current ms | vs main | vs previous | Native main ms | Native current ms | Native vs main |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| cmat_to_sb | 113.710 | 126.911 | 24.669 | 4.61x | 5.14x | 37.855 | 15.810 | 2.39x |
+| matrix_sub | 70.694 | 92.011 | 34.698 | 2.04x | 2.65x | 42.396 | 22.941 | 1.85x |
+| matrix_product | 82.661 | 88.241 | 6.604 | 12.52x | 13.36x | 48.951 | 7.029 | 6.96x |
+| cvec_to_sa | 82.754 | 98.061 | 24.096 | 3.43x | 4.07x | 48.060 | 14.988 | 3.21x |
+| vector_add | 76.788 | 96.335 | 35.194 | 2.18x | 2.74x | 50.147 | 20.870 | 2.40x |
+| batch total | 434.941 | 502.636 | 127.104 | 3.42x | 3.95x | 221.966 | 85.145 | 2.61x |
+
+### Verification
+
+Both measured configurations and a third build with native FMA contraction left at the compiler default matched the main revision byte for byte for **2,807,528 doubles** (2,417,540 original regression outputs and 389,988 batch outputs) plus hex and text dumps. The batch driver also passed with `SIG_DISABLE_SIMD` under AddressSanitizer and UndefinedBehaviorSanitizer with leak detection off. The original demo passed all seven correctness groups. The separate memory stress exercise used 2,000,000 vector entries and a 4096 by 4096 matrix to fit the test VM. The timed workloads above used their full sizes.
+
+Native FIR took about 12.5% longer than main. Native vector reset and both scalar reset comparisons also ran slightly slower. The default complex quantization microbenchmark and matrix reset were slower than the previous branch revision, while remaining faster than main. No speedup is guaranteed on a different compiler, CPU or workload.
