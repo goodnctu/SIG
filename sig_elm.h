@@ -23,6 +23,9 @@ public:
         return *_op;
     }
 
+    // format attached to this element, NULL if none
+    sig_op<T>* op_ptr() const { return _op; }
+
     se() : _op(NULL), v(0) {}
 
     template<class A>

@@ -80,20 +80,35 @@ void _to_sa(const Vec<Mat<T>>& in, sa<A>& out, bool dump){
 template<class T>
 void _to_sc(const Vec<Mat<se<T>>>& in, sc<T>& out, bool dump)
 {
-    if (dump) {
-        for (int z = 0; z < in.length(); z++) {
-            for (int i = 0; i < in(z).rows(); i++) {
-                for (int j = 0; j < in(z).cols(); j++) {
-                    out.v(z)(i, j) = in(z)(i, j).v;
+    for (int z = 0; z < in.length(); z++) {
+        const Mat<se<T>>& src = in(z);
+        Mat<se<T>>& dst = out.v(z);
+        const int rows = src.rows();
+        const int cols = src.cols();
+        const int n = rows * cols;
+        const se<T>* const s = src._data();
+        se<T>* const d = dst._data();
+
+        // The order only matters if the assignments are also written to a file.
+        if (dst.rows() == rows && dst.cols() == cols && !(dump && se_dumping(d, n))) {
+            if (dump) {
+                se_apply(d, n, [=](int k) { return s[k].v; });
+            }
+            else {
+                for (int k = 0; k < n; k++) {
+                    d[k].v = s[k].v;
                 }
             }
+            continue;
         }
-    }
-    else {
-        for (int z = 0; z < in.length(); z++) {
-            for (int i = 0; i < in(z).rows(); i++) {
-                for (int j = 0; j < in(z).cols(); j++) {
-                    out.v(z)(i, j).v = in(z)(i, j).v;
+
+        for (int i = 0; i < rows; i++) {
+            for (int j = 0; j < cols; j++) {
+                if (dump) {
+                    dst(i, j) = src(i, j).v;
+                }
+                else {
+                    dst(i, j).v = src(i, j).v;
                 }
             }
         }

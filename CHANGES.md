@@ -1,5 +1,17 @@
 # Detailed Change Log
 
+## Performance pass - December 26, 2026
+
+Quantized values, IT++ results and dump files are bit-for-bit unchanged; `bench_regress.cpp` prints a time and an output hash per case to compare two builds.
+
+- `sig_quant.h` (new): quantizer behind `sig_fx<double>` / `sig_fx<complex<double>>`, with a low-latency scalar path and a vectorizable block path.
+- `sig_bulk.h` (new): block versions of whole-array assignment, fill and `+ - * /` for `se<T>` arrays.
+- `sig_vec`: signals without a per-element dump file share one `sig_op`, so `op()` holds a single entry for them; `reset()` of a matrix walks memory in storage order.
+- `quan_fxp`: `quan(value, qz)` is inline and no longer copies the settings or builds a string per call.
+- `cordic`: fixed-point runs use integer arithmetic when it is provably identical, and the old double path otherwise.
+- `sig_file`: text, hex and `.it` dumps are formatted in one buffer; the output directory is created without starting a shell.
+- Builds with GCC on Linux (`<cstdint>`, `sig_json_list.h` specialization).
+
 ## Updates - November 27, 2025
 
 - Added a standalone fixed-point quantizer in `quan_fxp/header/quan_fxp.h` and `quan_fxp/cpp/quan_fxp.cpp`, including helpers in `main.cpp` to generate default quantization settings and compare SIG results against an STL baseline.

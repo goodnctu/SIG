@@ -5,15 +5,19 @@
 #include "sig_file.h"
 //#include "helper/helper_file.h"
 #include <itpp/base/itfile.h>
-#include <iomanip>
+#include <charconv>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <locale>
 
 using namespace std;
 using namespace SIG;
 
 // Helper functions for file operations
 inline void create_outdir(const string& dirname) {
-    string cmd = "mkdir -p " + dirname;
-    system(cmd.c_str());
+    std::error_code ec;     // a failure shows up when the file is opened
+    std::filesystem::create_directories(dirname, ec);
 }
 
 inline void open_outfile(ofstream& fp, const string& filename) {
@@ -33,53 +37,74 @@ inline void open_file(ofstream& fp, const string& filename) {
     fp.open(filename.c_str(), ios::out);
 }
 
+/* =====================================================
+ * TEXT FORMATTING
+ * Appends to a string, so that a whole buffer goes out in one write.
+ * ===================================================== */
+
+template<class U>
+inline void append_hex_digits(string& out, U bits)      // fixed width, 2 digits per byte
+{
+    const int width = 2 * sizeof(U);
+    char s[2 * sizeof(U)];
+    for(int k = width - 1; k >= 0; --k){
+        s[k] = "0123456789abcdef"[bits & 0xf];
+        bits >>= 4;
+    }
+    out.append(s, width);
+}
+
 template<class T>
-void to_hex_string(string& outstring, const T& in, const double& scale)
+inline void append_hex(string& out, const T& in, const double&)
 {
-    stringstream ss;
-    ss << setfill('0') << setw(8) << hex;
-    ss << (int)(in);
-    outstring = ss.str();
+    append_hex_digits(out, (uint32_t)(int)(in));
 }
 
-template<>
-void to_hex_string(string& outstring, const uint64_t& in, const double& scale)
+inline void append_hex(string& out, const uint64_t& in, const double&)
 {
-    stringstream ss;
-    ss << setfill('0') << setw(16) << hex;
-    ss << (long long)(in);
-    outstring = ss.str();
+    append_hex_digits(out, in);
 }
 
-template<>
-void to_hex_string(string& outstring, const int& in, const double& scale)
+inline void append_hex(string& out, const double& in, const double& scale)
 {
-    stringstream ss;
-    ss << setfill('0') << setw(8) << hex;
-    ss << (int)(in);
-    outstring = ss.str();
+    append_hex_digits(out, (uint32_t)(int)(in * scale));
 }
 
-template<>
-void to_hex_string(string& outstring, const double& in, const double& scale)
+inline void append_hex(string& out, const complex<double>& in, const double& scale)
 {
-    stringstream ss;
-    int setw_s = 8;
-    ss << setfill('0') << setw(setw_s) << hex;
-    ss << (int)(in * scale);
-    outstring = ss.str();
+    append_hex(out, in.real(), scale);
+    out += '_';
+    append_hex(out, in.imag(), scale);
 }
 
-template<>
-void to_hex_string(string& outstring, const complex<double>& in, const double& scale)
+// Same characters as ostream << value with the default stream format
+template<class T>
+inline void append_text(string& out, const T& in)       // integers and bool
 {
-    stringstream ss;
-    ss << setfill('0') << setw(8) << hex;
-    ss << (int)(real(in) * scale);
-    ss << "_";
-    ss << setfill('0') << setw(8) << hex;
-    ss << (int)(imag(in) * scale);
-    outstring = ss.str();
+    char s[24];
+    out.append(s, std::to_chars(s, s + sizeof s, +in).ptr - s);
+}
+
+inline void append_text(string& out, const double& in)
+{
+    char s[32];
+#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
+    if(std::isfinite(in)){
+        out.append(s, std::to_chars(s, s + sizeof s, in, std::chars_format::general, 6).ptr - s);
+        return;
+    }
+#endif
+    out.append(s, snprintf(s, sizeof s, "%g", in));
+}
+
+// IT++ style complex number: 1.5-2i
+inline void append_text(string& out, const complex<double>& in)
+{
+    append_text(out, in.real());
+    if(!std::signbit(in.imag()))
+        out += '+';
+    append_text(out, in.imag());
+    out += 'i';
 }
 
 /* =====================================================
@@ -106,87 +131,57 @@ string replace_backslash(const string& fn)
     return out;
 }
 
+// it_file data is little endian: n values can be written as one block on a little
+// endian host, and go through the byte-swapping stream operators otherwise.
+template<class T>
+void write_values(itpp::it_file& it_fd, const T* x, size_t n)
+{
+    const uint16_t probe = 1;
+    if(*reinterpret_cast<const unsigned char*>(&probe) == 1)
+        it_fd.low_level().write(reinterpret_cast<const char*>(x), n * sizeof(T));
+    else
+        for(size_t i = 0; i < n; i++)
+            it_fd.low_level() << x[i];
+}
+
+template<class T>
+void write_vector(itpp::it_file& it_fd, const char* type, const T* x, size_t n, size_t n_values)
+{
+    it_fd.write_data_header(type, sizeof(uint64_t) + n_values * sizeof(T));
+    it_fd.low_level() << static_cast<uint64_t>(n);
+    write_values(it_fd, x, n_values);
+    it_fd.flush();
+}
+
 void write_bfstream(itpp::it_file& it_fd, const vector<bool>& v)
 {
-    it_fd.write_data_header("bvec", sizeof(uint64_t) + v.size() * sizeof(char));
-    it_fd.low_level() << static_cast<uint64_t>(v.size());
-    for(size_t i = 0; i < v.size(); i++)
-        it_fd.low_level() << static_cast<char>(v[i]);
-    it_fd.flush();
+    const vector<char> bytes(v.begin(), v.end());
+    write_vector(it_fd, "bvec", bytes.data(), v.size(), v.size());
 }
 
 void write_bfstream(itpp::it_file& it_fd, const vector<int>& v)
 {
-    it_fd.write_data_header("ivec", sizeof(uint64_t) + v.size() * sizeof(int32_t));
-    it_fd.low_level() << static_cast<uint64_t>(v.size());
-    for(size_t i = 0; i < v.size(); i++)
-        it_fd.low_level() << static_cast<int32_t>(v[i]);
-    it_fd.flush();
+    write_vector(it_fd, "ivec", v.data(), v.size(), v.size());
 }
 
 void write_bfstream(itpp::it_file& it_fd, const vector<unsigned int>& v)
 {
-    it_fd.write_data_header("uivec", sizeof(uint64_t) + v.size() * sizeof(uint32_t));
-    it_fd.low_level() << static_cast<uint64_t>(v.size());
-    for(size_t i = 0; i < v.size(); i++)
-        it_fd.low_level() << static_cast<uint32_t>(v[i]);
-    it_fd.flush();
+    write_vector(it_fd, "uivec", v.data(), v.size(), v.size());
 }
 
 void write_bfstream(itpp::it_file& it_fd, const vector<uint64_t>& v)
 {
-    it_fd.write_data_header("ulvec", sizeof(uint64_t) + v.size() * sizeof(int64_t));
-    it_fd.low_level() << static_cast<uint64_t>(v.size());
-    for(size_t i = 0; i < v.size(); i++)
-        it_fd.low_level() << static_cast<int64_t>(v[i]);
-    it_fd.flush();
-}
-
-void write_bfstream(itpp::it_file& it_fd, const vector<int64_t>& v)
-{
-    it_fd.write_data_header("lvec", sizeof(uint64_t) + v.size() * sizeof(int64_t));
-    it_fd.low_level() << static_cast<uint64_t>(v.size());
-    for(size_t i = 0; i < v.size(); i++)
-        it_fd.low_level() << static_cast<int64_t>(v[i]);
-    it_fd.flush();
-}
-
-void write_bfstream(itpp::it_file& it_fd, const vector<uint8_t>& v)
-{
-    it_fd.write_data_header("u8vec", sizeof(uint64_t) + v.size() * sizeof(uint8_t));
-    it_fd.low_level() << static_cast<uint64_t>(v.size());
-    for(size_t i = 0; i < v.size(); i++)
-        it_fd.low_level() << static_cast<uint8_t>(v[i]);
-    it_fd.flush();
-}
-
-void write_bfstream(itpp::it_file& it_fd, const vector<int8_t>& v)
-{
-    it_fd.write_data_header("i8vec", sizeof(uint64_t) + v.size() * sizeof(int8_t));
-    it_fd.low_level() << static_cast<uint64_t>(v.size());
-    for(size_t i = 0; i < v.size(); i++)
-        it_fd.low_level() << static_cast<int8_t>(v[i]);
-    it_fd.flush();
+    write_vector(it_fd, "ulvec", v.data(), v.size(), v.size());
 }
 
 void write_bfstream(itpp::it_file& it_fd, const vector<double>& v)
 {
-    it_fd.write_data_header("dvec", sizeof(uint64_t) + v.size() * sizeof(double));
-    it_fd.low_level() << static_cast<uint64_t>(v.size());
-    for(size_t i = 0; i < v.size(); i++)
-        it_fd.low_level() << v[i];
-    it_fd.flush();
+    write_vector(it_fd, "dvec", v.data(), v.size(), v.size());
 }
 
 void write_bfstream(itpp::it_file& it_fd, const vector<complex<double>>& v)
 {
-    it_fd.write_data_header("dcvec", sizeof(uint64_t) + v.size() * 2 * sizeof(double));
-    it_fd.low_level() << static_cast<uint64_t>(v.size());
-    for(size_t i = 0; i < v.size(); i++){
-        it_fd.low_level() << v[i].real();
-        it_fd.low_level() << v[i].imag();
-    }
-    it_fd.flush();
+    write_vector(it_fd, "dcvec", reinterpret_cast<const double*>(v.data()), v.size(), 2 * v.size());
 }
 
 template<class T>
@@ -240,10 +235,20 @@ template<class T>
 void sig_file<T>::_write_flt()
 {
     ofstream _outfile;
-    string outstring;
     open_file(_outfile, _dir_name + "/" + _file_name + ".txt");
-    for(size_t i = 0; i < buf.size(); i++)
-        _outfile << buf[i] << "\n";
+    if(_outfile.getloc() == std::locale::classic()){
+        string out;
+        out.reserve(buf.size() * 12);
+        for(const T in : buf){
+            append_text(out, in);
+            out += '\n';
+        }
+        _outfile.write(out.data(), out.size());
+    }
+    else{   // locale-specific number format
+        for(size_t i = 0; i < buf.size(); i++)
+            _outfile << buf[i] << "\n";
+    }
     close_outfile(_outfile);
 }
 
@@ -251,12 +256,14 @@ template<class T>
 void sig_file<T>::_write_fx()
 {
     ofstream _outfile;
-    string outstring;
+    string out;
     open_file(_outfile, _dir_name + "/" + _file_name + ".hex");
-    for(size_t i = 0; i < buf.size(); i++){
-        to_hex_string(outstring, buf[i], _scale);
-        _outfile << outstring << "\n";
+    out.reserve(buf.size() * 18);
+    for(const T in : buf){
+        append_hex(out, in, _scale);
+        out += '\n';
     }
+    _outfile.write(out.data(), out.size());
     close_outfile(_outfile);
 }
 

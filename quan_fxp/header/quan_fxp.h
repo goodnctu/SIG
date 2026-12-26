@@ -5,6 +5,7 @@
 #include <bitset>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -65,7 +66,39 @@ public:
     void   quan();
 
     int    quan(const int    &quan_in, const QZ_OBJ &qz_obj);
-    double quan(const double &quan_in, const QZ_OBJ &qz_obj);
+    double quan(const double &quan_in, const QZ_OBJ &qz_obj) {
+        if (!qz_obj.fxp_enb) {
+            return quan_in;
+        }
+        if (!is_supported(qz_obj)) {
+            return quan_checked(quan_in, qz_obj);
+        }
+        return static_cast<double>(quan_to_int(quan_in, qz_obj)) * pow2(-qz_obj.fbw);
+    }
+
+    // true if every field of an enabled qz_obj is in range
+    static bool is_supported(const QZ_OBJ &qz_obj) {
+        return static_cast<unsigned>(qz_obj.sign_type) < SIGN_TYPE_MAX
+            && static_cast<unsigned>(qz_obj.sat_type) < SAT_TYPE_MAX
+            && static_cast<unsigned>(qz_obj.rnd_type) < ROUND_TYPE_MAX
+            && static_cast<unsigned>(qz_obj.fbw) < 63;
+    }
+
+    // Quantized value as an integer count of LSBs. qz_obj must be supported.
+    static long long quan_to_int(double quan_in, const QZ_OBJ &qz_obj) {
+        const int  bit_total = qz_obj.ibw + qz_obj.fbw + (qz_obj.sign_type == SIGNED);
+        const bool is_signed = qz_obj.sign_type == SIGNED;
+        const long long ub = (1LL << (is_signed ? bit_total - 1 : bit_total)) - 1;
+        const double scaled = quan_in * pow2(qz_obj.fbw);
+        long long val = qz_obj.rnd_type == ROUND ? round_to_int(scaled) : floor_to_int(scaled);
+
+        if (qz_obj.sat_type == ::WRAP) {     // itpp has a WRAP too
+            val &= (1LL << bit_total) - 1;
+            return val > ub ? val - (1LL << bit_total) : val;
+        }
+        const long long lb = !is_signed ? 0 : (qz_obj.sat_type == ASYMSAT ? -ub - 1 : -ub);
+        return val > ub ? ub : (val < lb ? lb : val);
+    }
     int    quan(const int    &quan_in, const QZ_OBJ &qz_obj, const std::string &btr_name);
     double quan(const double &quan_in, const QZ_OBJ &qz_obj, const std::string &btr_name);
 
@@ -110,6 +143,35 @@ public:
 #endif
 
 private:
+    double quan_checked(const double &quan_in, const QZ_OBJ &qz_obj);
+
+    // 2^n for a normal result, without a call to pow() / ldexp()
+    static double pow2(int n) {
+        const uint64_t bits = static_cast<uint64_t>(1023 + n) << 52;
+        double d;
+        std::memcpy(&d, &bits, sizeof d);
+        return d;
+    }
+
+    // (long long)std::round(x), halfway cases away from zero
+    static long long round_to_int(double x) {
+        const long long i = static_cast<long long>(x);
+        if (!(std::fabs(x) < 4503599627370496.0)) {
+            return i;       // no fraction bits left (or NaN)
+        }
+        const double frac = x - static_cast<double>(i);
+        return i + (frac >= 0.5) - (frac <= -0.5);
+    }
+
+    // (long long)std::floor(x)
+    static long long floor_to_int(double x) {
+        const long long i = static_cast<long long>(x);
+        if (!(std::fabs(x) < 4503599627370496.0)) {
+            return i;
+        }
+        return i - (static_cast<double>(i) > x);
+    }
+
     void UB_LB_dec();
     void quan_SR();
     void quan_WR();
